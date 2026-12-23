@@ -6,20 +6,20 @@ export type BgPrefs = {
 }
 
 export const loginWallpapers = [
-  '/bg/login/01.jpg',
-  '/bg/login/02.png',
-  '/bg/login/03.png',
-  '/bg/login/04.jpg',
-  '/bg/login/05.png',
-  '/bg/login/06.png',
-  '/bg/login/07.jpg',
-  '/bg/login/08.png',
-  '/bg/login/09.png',
-  '/bg/login/10.jpg',
-  '/bg/login/11.png',
-  '/bg/login/12.png',
-  '/bg/login/13.png',
-  '/bg/login/14.jpg',
+  '/bg/login/01.webp',
+  '/bg/login/02.webp',
+  '/bg/login/03.webp',
+  '/bg/login/04.webp',
+  '/bg/login/05.webp',
+  '/bg/login/06.webp',
+  '/bg/login/07.webp',
+  '/bg/login/08.webp',
+  '/bg/login/09.webp',
+  '/bg/login/10.webp',
+  '/bg/login/11.webp',
+  '/bg/login/12.webp',
+  '/bg/login/13.webp',
+  '/bg/login/14.webp',
 ] as const
 
 const LAST_LOGIN_BG_KEY = 'seiyuu_last_login_bg'

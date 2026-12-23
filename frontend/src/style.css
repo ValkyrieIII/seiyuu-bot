@@ -33,7 +33,7 @@
   --shimmer-a: rgba(255, 255, 255, 0.05);
   --shimmer-b: rgba(255, 255, 255, 0.14);
   --page-bg: linear-gradient(165deg, #101114 0%, #15171b 55%, #121316 100%);
-  --bg-image: url('/bg/yuno.png');
+  --bg-image: url('/bg/yuno.webp');
   --bg-veil-base: #0a0c12;
   --bg-veil-alpha: 0.36;
   --bg-blur: 2px;
@@ -111,7 +111,7 @@
   --shimmer-a: rgba(160, 156, 166, 0.2);
   --shimmer-b: rgba(255, 255, 255, 0.52);
   --page-bg: linear-gradient(160deg, #ffbdd4 0%, #ffd4e3 52%, #ffc4d8 100%);
-  --bg-image: url('/bg/nono.jpg');
+  --bg-image: url('/bg/nono.webp');
   --bg-veil-base: #ffd6e5;
   --chart-stroke: #d94671;
   --chart-grid: rgba(35, 32, 38, 0.1);
@@ -327,8 +327,7 @@
   button,
   input,
   select,
-  nav a,
-  .tabs {
+  nav a {
     border: 1px solid var(--pane-border);
     border-radius: 7px;
     background: rgba(255, 255, 255, 0.08);
@@ -347,8 +346,7 @@
   }
   button,
   nav a,
-  h2,
-  .tabs {
+  h2 {
     display: flex;
     align-items: center;
     gap: 7px;
@@ -485,13 +483,8 @@
 .light .nav-tab:hover,
 .light .wire-btn:hover:not(:disabled),
 .light .topbar-icon-btn:hover:not(:disabled),
-.light .filter-chip:hover:not(:disabled),
-.light .theme-pill button:hover:not(:disabled) {
+.light .filter-chip:hover:not(:disabled) {
   color: var(--fg);
-}
-.light .theme-pill {
-  background: rgba(42, 29, 35, 0.08);
-  border-color: var(--pane-border);
 }
 .light .wire-btn,
 .light .topbar-icon-btn {
@@ -534,9 +527,7 @@
   border-color: var(--pane-border);
   color: var(--fg);
 }
-.light .dropdown-item:hover,
-.light .combobox-item:hover,
-.light .combobox-item.highlighted {
+.light .dropdown-item:hover {
   background: rgba(235, 76, 118, 0.12);
 }
 .light .holo-sheet input:not([type='range']) {
@@ -576,9 +567,6 @@
 }
 .light .holo-sheet .text-emerald-300 {
   color: #13946a;
-}
-.light .holo-sheet .text-amber-200 {
-  color: #b86b00;
 }
 .light .holo-sheet .text-rose-200 {
   color: #cf2e54;
@@ -995,16 +983,6 @@ html.is-login body::after {
     transparent 65%
   );
 }
-.login-badge {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--panel-tint-hover);
-  border: 1px solid var(--pane-border);
-  color: var(--accent);
-}
 .login-input-wrap {
   position: relative;
   margin-top: 6px;
@@ -1152,21 +1130,6 @@ html.is-login body::after {
 }
 
 /* ==================== Segmented Tabs ==================== */
-.tabs {
-  padding: 3px;
-  gap: 2px;
-}
-.tabs button {
-  padding: 4px 12px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--fg-dim);
-}
-.tabs .active {
-  background: var(--holo-red-bg);
-  border-color: var(--holo-red-border);
-  color: #ffffff;
-}
 .segmented {
   display: inline-flex;
   align-items: center;
@@ -1519,18 +1482,6 @@ html.is-login body::after {
 }
 
 /* ==================== Status & Shared Helpers ==================== */
-.service {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--hairline);
-  color: inherit;
-}
-.service:last-child {
-  border: 0;
-  padding-bottom: 0;
-}
-a.service:hover {
-  color: var(--lemon);
-}
 .ok {
   background: var(--ok);
 }
@@ -1781,12 +1732,6 @@ td.empty {
 .lightbox[data-state='closed'] {
   animation: fadeOut 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   pointer-events: none;
-}
-.lightbox-stage {
-  animation: holoEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-.lightbox[data-state='closed'] .lightbox-stage {
-  animation: holoExit 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .page-enter {
   animation: pageEnter 0.34s var(--ease-out-expo) backwards;
