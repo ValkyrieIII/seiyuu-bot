@@ -115,7 +115,7 @@ flowchart LR
 
 ### Phase 0：云端前置准备（人工配置，随时可先做）
 - [ ] **Cloudflare R2**：创建单桶读写 API Token（记录 `ENDPOINT` / `BUCKET` / `ACCESS_KEY_ID` / `SECRET_ACCESS_KEY` / `PUBLIC_BASE_URL`）；在 Bucket Settings 配置 **CORS** 允许 `PUT/GET` 及可选 `tmp/` 24h 生命周期清理。
-- [ ] **DuckDNS & 防火墙**：注册免费二级域名指向 `114.132.233.2`；腾讯云安全组放行 `80` / `443`。
+- [x] **DuckDNS & 防火墙**：域名 `seiyuubot.duckdns.org` 已注册并解析至 `114.132.233.2`；腾讯云安全组已放行 `80` / `443`。
 
 ### Milestone 1：R2 图床迁移 + QQ 官机 URL 发图（已完成 ✅ · 2026-12-23）
 - **目标**：率先解放腾讯云出口带宽，验证 R2 生产稳定性。
