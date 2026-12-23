@@ -1,0 +1,23 @@
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	handle /admin/* {
+		reverse_proxy admin:8000
+	}
+
+	handle /health {
+		reverse_proxy nonebot:8080
+	}
+
+	handle /onebot/v11/ws {
+		reverse_proxy nonebot:8080
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=2592000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}
