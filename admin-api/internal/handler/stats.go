@@ -5,9 +5,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 	"math"
+	"runtime"
 	"seiyuu/admin-api/internal/model"
 	"time"
 )
+
+var startedAt = time.Now()
 
 func ratePercent(success, total int64) float64 {
 	if total == 0 {
@@ -141,4 +144,28 @@ func (a api) readiness(c *gin.Context) {
 		return
 	}
 	ok(c, data)
+}
+func (a api) system(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
+	defer cancel()
+	db, e := a.db.DB()
+	dbOK := e == nil && db.PingContext(ctx) == nil
+	r2OK := a.objects.Check(ctx) == nil
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	const mb = 1024 * 1024
+	ok(c, gin.H{
+		"uptime_seconds": int64(time.Since(startedAt).Seconds()),
+		"runtime": gin.H{
+			"go_version": runtime.Version(),
+			"os":         runtime.GOOS,
+			"arch":       runtime.GOARCH,
+			"num_cpu":    runtime.NumCPU(),
+			"goroutines": runtime.NumGoroutine(),
+			"alloc_mb":   math.Round(float64(m.Alloc)*10/mb) / 10,
+			"sys_mb":     math.Round(float64(m.Sys)*10/mb) / 10,
+		},
+		"dependencies": gin.H{"db": dbOK, "r2": r2OK},
+		"host":         hostStats(),
+	})
 }

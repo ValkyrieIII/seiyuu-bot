@@ -55,6 +55,7 @@ func New(db *gorm.DB, o storage.ObjectStorage, cfg config.Config) *gin.Engine {
 	p.GET("/overview", a.overview)
 	p.GET("/metrics", a.metrics)
 	p.GET("/readiness", a.readiness)
+	p.GET("/system", a.system)
 	return r
 }
 func (a api) query(c *gin.Context) *gorm.DB { return a.db.WithContext(c.Request.Context()) }

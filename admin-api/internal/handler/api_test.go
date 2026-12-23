@@ -262,6 +262,10 @@ func TestObservability(t *testing.T) {
 	}
 	s.call("admin", "GET", "/metrics?range=all", nil, 400)
 	s.call("admin", "GET", "/readiness", nil, 200)
+	s.call("", "GET", "/system", nil, 401)
+	if sys := s.call("contributor", "GET", "/system", nil, 200).(body); sys["runtime"] == nil || sys["dependencies"] == nil {
+		t.Fatal(sys)
+	}
 	s.o.down = true
 	s.call("admin", "GET", "/readiness", nil, 503)
 }
