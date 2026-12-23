@@ -165,7 +165,7 @@ export function Uploads({ children }: { children: ReactNode }) {
       )}
       {queuePresence.mounted && (
         <div
-          className="queue holo-sheet"
+          className="queue holo-sheet fixed bottom-4 right-[18px] md:bottom-[18px] w-[min(90vw,340px)] max-h-[36vh] overflow-auto z-[22] !p-3.5"
           data-state={queuePresence.closing ? 'closed' : 'open'}
         >
           <div className="relative z-10 flex items-center justify-between gap-2">
@@ -378,7 +378,12 @@ function UploadModal({
         <div
           role="button"
           tabIndex={0}
-          className={'dropzone ' + (dragOver ? 'over' : '')}
+          className={
+            'flex flex-col items-center justify-center gap-2 py-[26px] px-4 border-[1.25px] border-dashed rounded-[10px] text-center cursor-pointer transition-[border-color,background-color,color] duration-150 ' +
+            (dragOver
+              ? 'border-[var(--holo-red-border)] bg-[var(--holo-red-bg)] text-white'
+              : 'border-[var(--pane-border)] bg-white/6 text-[var(--fg-soft)] hover:border-[var(--holo-red-border)] hover:bg-[var(--holo-red-bg)] hover:text-white')
+          }
           onClick={() => inputRef.current?.click()}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -406,7 +411,11 @@ function UploadModal({
           />
           <ImagePlus className="w-7 h-7 opacity-80 mx-auto" />
           <div className="text-sm font-medium mt-2">
-            点击选择、拖拽图片到此，或按 <kbd className="kbd">Ctrl+V</kbd> 粘贴
+            点击选择、拖拽图片到此，或按{' '}
+            <kbd className="inline-flex items-center justify-center text-[10px] font-mono leading-none px-1.5 py-[3px] rounded-[5px] border border-[var(--hairline)] bg-white/8 text-[var(--fg-soft)]">
+              Ctrl+V
+            </kbd>{' '}
+            粘贴
           </div>
           <small className="opacity-70 block mt-1">
             支持 JPG / PNG / WebP · 自动压缩为 WebP（不超过 5 MiB）

@@ -151,7 +151,11 @@ function Chart({ series }: { series: Metrics['time_series'] }) {
   const tooltip = usePresence(Boolean(point), 150)
 
   if (series.length === 0) {
-    return <div className="empty h-44">暂无趋势数据</div>
+    return (
+      <div className="text-[var(--fg-dim)] text-center text-[13px] grid place-items-center h-44">
+        暂无趋势数据
+      </div>
+    )
   }
   const single = series.length === 1
   const rawMax = Math.max(1, ...series.map((p) => p.total))
@@ -259,11 +263,14 @@ function Chart({ series }: { series: Metrics['time_series'] }) {
         </div>
 
         {point && (
-          <div className="chart-crosshair" style={{ left: `${xPct}%` }} />
+          <div
+            className="absolute top-0 bottom-[3%] w-px bg-white/55 pointer-events-none -translate-x-1/2"
+            style={{ left: `${xPct}%` }}
+          />
         )}
         {activeIdx !== undefined && (
           <div
-            className="chart-dot"
+            className="absolute w-[9px] h-[9px] rounded-full bg-[var(--lemon)] border-[1.5px] border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none"
             style={{
               left: `${xPct}%`,
               top: `${yPct}%`,
@@ -274,7 +281,7 @@ function Chart({ series }: { series: Metrics['time_series'] }) {
         )}
         {tooltip.mounted && shownTip && (
           <div
-            className="holo-sheet tooltip"
+            className="holo-sheet absolute top-[10%] -translate-x-1/2 pointer-events-none text-xs !py-2 !px-2.5"
             data-state={tooltip.closing ? 'closed' : 'open'}
             style={{ left: `${Math.max(18, Math.min(82, shownTip.xPct))}%` }}
           >
@@ -482,7 +489,9 @@ export function Dashboard() {
               </div>
             </>
           ) : (
-            <div className="empty py-16">暂无监控数据</div>
+            <div className="text-[var(--fg-dim)] text-center text-[13px] grid place-items-center py-16">
+              暂无监控数据
+            </div>
           )}
         </div>
 
@@ -565,9 +574,9 @@ export function Dashboard() {
                           {count.toLocaleString()} · {ratio}%
                         </span>
                       </div>
-                      <div className="status-bar-track">
+                      <div className="status-bar-track h-[7px] rounded-full bg-white/14 overflow-hidden">
                         <div
-                          className="status-bar-fill"
+                          className="status-bar-fill h-full rounded-full bg-white/90"
                           style={{
                             width: `${widthPct}%`,
                             background: barColor,
@@ -597,7 +606,13 @@ export function Dashboard() {
                 </div>
                 <div className="font-semibold mt-0.5 flex items-center justify-center gap-1">
                   <i
-                    className={ok === undefined ? '' : ok ? 'ok' : 'rejected'}
+                    className={
+                      ok === undefined
+                        ? ''
+                        : ok
+                          ? 'bg-[var(--ok)]'
+                          : 'bg-[var(--accent)]'
+                    }
                     style={{ marginRight: 0 }}
                   />
                   {ok === undefined ? '未知' : ok ? '正常' : '异常'}
@@ -624,7 +639,9 @@ export function Dashboard() {
               ))}
             </div>
           ) : !m || m.top_voice_actors.length === 0 ? (
-            <div className="empty py-8">暂无数据</div>
+            <div className="text-[var(--fg-dim)] text-center text-[13px] grid place-items-center py-8">
+              暂无数据
+            </div>
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--hairline)' }}>
               {m.top_voice_actors.slice(0, 5).map((a, i) => (
@@ -678,7 +695,9 @@ export function Dashboard() {
               ))}
             </div>
           ) : !o?.recent_logs || o.recent_logs.length === 0 ? (
-            <div className="empty py-8">暂无请求记录</div>
+            <div className="text-[var(--fg-dim)] text-center text-[13px] grid place-items-center py-8">
+              暂无请求记录
+            </div>
           ) : (
             <div className="space-y-1.5 text-xs font-mono overflow-x-auto no-scrollbar">
               {o.recent_logs.map((l) => {

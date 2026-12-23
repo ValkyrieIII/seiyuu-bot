@@ -135,7 +135,11 @@ export function Toast() {
   }, [])
   if (!items.length) return null
   return (
-    <div className="toast-stack" role="status" aria-live="polite">
+    <div
+      className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none w-[min(92vw,420px)]"
+      role="status"
+      aria-live="polite"
+    >
       {items.map((item) => {
         const Icon =
           item.tone === 'success'
@@ -143,21 +147,27 @@ export function Toast() {
             : item.tone === 'error'
               ? AlertCircle
               : Info
+        const iconColor =
+          item.tone === 'success'
+            ? 'text-[var(--ok)]'
+            : item.tone === 'error'
+              ? 'text-white'
+              : 'text-[var(--lemon)]'
         return (
           <div
             key={item.id}
             data-state={item.closing ? 'closed' : 'open'}
-            className={`toast toast-${item.tone} ${item.tone === 'error' ? 'holo-red' : 'holo-sheet'}`}
+            className={`toast flex items-center gap-2.5 py-[9px] px-3 rounded-[10px] pointer-events-auto max-w-full ${item.tone === 'error' ? 'holo-red' : 'holo-sheet'}`}
           >
-            <Icon className="toast-icon" />
-            <span className="toast-msg">{item.message}</span>
+            <Icon className={iconColor} />
+            <span className="text-[13px] break-words">{item.message}</span>
             <button
               type="button"
-              className="toast-close"
+              className="border-0 bg-transparent p-0.5 text-[var(--fg-soft)] ml-auto"
               aria-label="关闭通知"
               onClick={() => dismiss(item.id)}
             >
-              <X />
+              <X className="!w-3.5 !h-3.5" />
             </button>
           </div>
         )
@@ -308,7 +318,7 @@ export function Modal({
   const state = closing || exiting ? 'closed' : 'open'
   return (
     <div
-      className="overlay"
+      className="overlay fixed inset-0 bg-[var(--backdrop-bg)] backdrop-blur-[10px] grid place-items-center z-30 p-4"
       data-state={state}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose()
@@ -323,11 +333,11 @@ export function Modal({
         ref={ref}
         className={
           (tone === 'red' ? 'holo-red' : 'holo-sheet') +
-          ' modal ' +
-          (wide ? 'wide' : '')
+          ' modal max-h-[90dvh] overflow-auto !p-5 ' +
+          (wide ? 'w-[min(94vw,1080px)]' : 'w-[min(92vw,440px)]')
         }
       >
-        <div className="row mb-4">
+        <div className="flex items-center justify-between gap-3 mb-4">
           <h2>{title}</h2>
           <button type="button" onClick={requestClose} aria-label="关闭">
             <X />
@@ -368,15 +378,17 @@ export function ConfirmModal({
       initialFocus="dialog"
       tone={danger ? 'red' : 'default'}
     >
-      <p className="confirm-desc">{description}</p>
-      <div className="confirm-actions">
+      <p className="text-[var(--fg-soft)] text-[13px] leading-[1.6] mb-5">
+        {description}
+      </p>
+      <div className="flex justify-end gap-2">
         <button type="button" className="wire-btn" disabled={busy} onClick={onCancel}>
           {cancelLabel}
         </button>
         <button
           type="button"
           disabled={busy}
-          className={danger ? 'wire-btn-red' : 'primary'}
+          className="wire-btn-red"
           onClick={onConfirm}
         >
           {confirmLabel}
@@ -398,7 +410,11 @@ export function Segmented<T extends string>({
   ariaLabel?: string
 }) {
   return (
-    <div className="segmented" role="tablist" aria-label={ariaLabel}>
+    <div
+      className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--pane-border)] bg-black/20 max-w-full overflow-x-auto"
+      role="tablist"
+      aria-label={ariaLabel}
+    >
       {options.map((opt) => {
         const active = opt.value === value
         return (
@@ -407,13 +423,24 @@ export function Segmented<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
-            className={'segmented-item' + (active ? ' active' : '')}
+            className={
+              'border rounded-[6px] py-1 px-2.5 text-xs gap-1.5 ' +
+              (active
+                ? 'bg-[var(--holo-red-bg)] border-[var(--holo-red-border)] text-white font-semibold'
+                : 'border-transparent bg-transparent text-[var(--fg-dim)] hover:text-white hover:bg-white/8')
+            }
             onClick={() => onChange(opt.value)}
           >
-            {opt.dotClass && <span className={`seg-dot ${opt.dotClass}`} />}
+            {opt.dotClass && (
+              <span
+                className={`w-[7px] h-[7px] rounded-full shrink-0 ${opt.dotClass}`}
+              />
+            )}
             <span>{opt.label}</span>
             {typeof opt.count === 'number' && opt.count > 0 && (
-              <span className="seg-count">{opt.count}</span>
+              <span className="text-[11px] py-px px-1.5 rounded-full bg-[#ffee66]/22 text-[var(--lemon)] font-semibold">
+                {opt.count}
+              </span>
             )}
           </button>
         )
@@ -508,26 +535,31 @@ export function Select<T extends string>({
     }
   }, [open])
   return (
-    <div ref={rootRef} className={'dropdown ' + className}>
+    <div ref={rootRef} className={'relative min-w-0 ' + className}>
       <button
         type="button"
         disabled={disabled}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="dropdown-trigger"
+        className="w-full justify-between gap-2 bg-[var(--input-bg)] border border-[var(--pane-border)] text-[var(--fg)]"
         onClick={() => setOpen((o) => !o)}
       >
-        <span className={activeOption ? '' : 'dropdown-placeholder'}>
+        <span className={activeOption ? '' : 'text-[var(--fg-dim)]'}>
           {activeOption?.label ?? placeholder}
         </span>
-        <ChevronDown className={'dropdown-chevron' + (open ? ' open' : '')} />
+        <ChevronDown
+          className={
+            'text-[var(--fg-dim)] !w-3.5 !h-3.5 transition-transform duration-150 ' +
+            (open ? 'rotate-180' : '')
+          }
+        />
       </button>
       {menuMounted &&
         createPortal(
           <div
             ref={menuRef}
-            className="dropdown-menu"
+            className="dropdown-menu absolute top-[calc(100%+5px)] left-0 right-0 min-w-[160px] max-h-[260px] overflow-y-auto z-[45] p-[5px] rounded-[10px] border border-[var(--pane-border)] bg-[var(--menu-bg)] text-[var(--fg)] backdrop-blur-[14px] backdrop-saturate-[130%]"
             data-state={menuClosing ? 'closed' : 'open'}
             role="listbox"
             aria-label={ariaLabel}
@@ -541,17 +573,24 @@ export function Select<T extends string>({
                   type="button"
                   role="option"
                   aria-selected={active}
-                  className={'dropdown-item' + (active ? ' active' : '')}
+                  className={
+                    'w-full border py-[7px] px-2.5 rounded-[7px] justify-between text-left text-[13px] ' +
+                    (active
+                      ? 'bg-[var(--holo-red-bg)] border-[var(--holo-red-border)] text-white'
+                      : 'border-transparent bg-transparent text-[var(--fg)] hover:bg-[var(--menu-hover)]')
+                  }
                   onClick={() => {
                     onChange(opt.value)
                     setOpen(false)
                   }}
                 >
-                  <span className="dropdown-item-text">
+                  <span className="flex flex-col items-start min-w-0 overflow-hidden text-ellipsis">
                     <span>{opt.label}</span>
                     {opt.hint && <small>{opt.hint}</small>}
                   </span>
-                  {active && <Check className="dropdown-check" />}
+                  {active && (
+                    <Check className="!w-3.5 !h-3.5 text-[var(--lemon)]" />
+                  )}
                 </button>
               )
             })}
@@ -626,9 +665,9 @@ export function Combobox({
     setQuery('')
   }
   return (
-    <div ref={rootRef} className="dropdown combobox">
-      <div className="combobox-input-wrap">
-        <Search className="combobox-icon" />
+    <div ref={rootRef} className="relative min-w-0">
+      <div className="relative flex items-center">
+        <Search className="absolute left-2.5 !w-3.5 !h-3.5 text-[var(--fg-dim)] pointer-events-none" />
         <input
           ref={inputRef}
           type="text"
@@ -637,6 +676,7 @@ export function Combobox({
           aria-label={ariaLabel}
           placeholder={selected ? selected.label : placeholder}
           value={open ? query : (selected?.label ?? '')}
+          className="w-full !pl-8 !pr-[30px]"
           onFocus={() => {
             setOpen(true)
             setQuery('')
@@ -669,11 +709,16 @@ export function Combobox({
             }
           }}
         />
-        <ChevronDown className={'dropdown-chevron' + (open ? ' open' : '')} />
+        <ChevronDown
+          className={
+            'absolute right-2.5 pointer-events-none text-[var(--fg-dim)] !w-3.5 !h-3.5 transition-transform duration-150 ' +
+            (open ? 'rotate-180' : '')
+          }
+        />
       </div>
       {menuMounted && (
         <div
-          className="dropdown-menu combobox-menu"
+          className="dropdown-menu absolute top-[calc(100%+5px)] left-0 right-0 min-w-[160px] max-h-[260px] overflow-y-auto z-[45] p-[5px] rounded-[10px] border border-[var(--pane-border)] bg-[var(--menu-bg)] text-[var(--fg)] backdrop-blur-[14px] backdrop-saturate-[130%]"
           data-state={menuClosing ? 'closed' : 'open'}
           role="listbox"
           aria-label={ariaLabel}
@@ -688,23 +733,30 @@ export function Combobox({
                   role="option"
                   aria-selected={active}
                   className={
-                    'dropdown-item' +
-                    (idx === highlight ? ' highlighted' : '') +
-                    (active ? ' active' : '')
+                    'w-full border py-[7px] px-2.5 rounded-[7px] justify-between text-left text-[13px] ' +
+                    (active
+                      ? 'bg-[var(--holo-red-bg)] border-[var(--holo-red-border)] text-white'
+                      : idx === highlight
+                        ? 'border-transparent bg-[var(--menu-hover)] text-[var(--fg)]'
+                        : 'border-transparent bg-transparent text-[var(--fg)] hover:bg-[var(--menu-hover)]')
                   }
                   onMouseEnter={() => setHighlight(idx)}
                   onClick={() => choose(opt)}
                 >
-                  <span className="dropdown-item-text">
+                  <span className="flex flex-col items-start min-w-0 overflow-hidden text-ellipsis">
                     <span>{opt.label}</span>
                     {opt.hint && <small>{opt.hint}</small>}
                   </span>
-                  {active && <Check className="dropdown-check" />}
+                  {active && (
+                    <Check className="!w-3.5 !h-3.5 text-[var(--lemon)]" />
+                  )}
                 </button>
               )
             })
           ) : (
-            <div className="dropdown-empty">{emptyText}</div>
+            <div className="py-3.5 px-2.5 text-center text-[var(--fg-dim)] text-xs">
+              {emptyText}
+            </div>
           )}
         </div>
       )}
@@ -730,13 +782,18 @@ export function Switch({
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
-      className={'switch' + (checked ? ' checked' : '')}
+      className={
+        'switch border-0 !bg-transparent p-0.5 gap-2 ' +
+        (checked ? 'checked' : '')
+      }
       onClick={() => onChange(!checked)}
     >
-      <span className="switch-track">
-        <span className="switch-thumb" />
+      <span className="switch-track relative inline-flex items-center w-[34px] h-[19px] rounded-full border border-[var(--pane-border)] bg-white/10 shrink-0">
+        <span className="switch-thumb w-[13px] h-[13px] rounded-full bg-white" />
       </span>
-      {label && <span className="switch-label">{label}</span>}
+      {label && (
+        <span className="text-xs text-[var(--fg-soft)]">{label}</span>
+      )}
     </button>
   )
 }
@@ -753,16 +810,25 @@ export function ProgressBar({
   className?: string
 }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
+  const fillBg =
+    tone === 'ok'
+      ? 'bg-[var(--ok)]'
+      : tone === 'danger'
+        ? 'bg-[var(--accent)]'
+        : 'bg-white/88'
   return (
     <div
-      className={'progress-track ' + className}
+      className={
+        'w-full h-1.5 rounded-full border border-white/24 bg-white/8 overflow-hidden ' +
+        className
+      }
       role="progressbar"
       aria-valuenow={Math.round(value)}
       aria-valuemin={0}
       aria-valuemax={max}
     >
       <div
-        className={`progress-fill progress-${tone}`}
+        className={`h-full rounded-full transition-[width] duration-300 ${fillBg}`}
         style={{ width: `${pct}%` }}
       />
     </div>

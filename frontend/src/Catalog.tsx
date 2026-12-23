@@ -191,9 +191,13 @@ export function Actors({ editor }: { editor: boolean }) {
               ))}
             </div>
           ) : isError ? (
-            <div className="holo-sheet empty py-14">加载失败</div>
+            <div className="holo-sheet text-[var(--fg-dim)] text-center text-[13px] grid place-items-center py-14">
+              加载失败
+            </div>
           ) : items.length === 0 ? (
-            <div className="holo-sheet empty py-14">暂无声优</div>
+            <div className="holo-sheet text-[var(--fg-dim)] text-center text-[13px] grid place-items-center py-14">
+              暂无声优
+            </div>
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {items.map((a, idx) => {
@@ -231,8 +235,8 @@ export function Actors({ editor }: { editor: boolean }) {
                             onChange={(next) => toggleActorActive(a, next)}
                           />
                         ) : (
-                          <span className="status-pill inline-flex items-center">
-                            <i className={a.is_active ? 'ok' : ''} />
+                          <span className="inline-flex items-center gap-[5px] py-0.5 px-[9px] rounded-full text-[11px] font-semibold leading-[1.4] border border-[var(--hairline)] bg-white/10 text-[var(--fg)]">
+                            <i className={a.is_active ? 'bg-[var(--ok)]' : ''} />
                             {a.is_active ? '启用' : '停用'}
                           </span>
                         )}
@@ -247,11 +251,15 @@ export function Actors({ editor }: { editor: boolean }) {
 
                     <div className="flex gap-1.5 flex-wrap items-center">
                       {actorAliases.map((x) => (
-                        <span className="badge text-xs chip-enter" key={x.id}>
+                        <span
+                          className="inline-flex items-center gap-[5px] bg-white/10 border border-[var(--hairline)] py-0.5 px-2 rounded-[6px] text-[var(--fg)] text-xs chip-enter"
+                          key={x.id}
+                        >
                           {x.alias_name}
                           {editor && (
                             <button
                               type="button"
+                              className="!bg-transparent !p-0 !border-0"
                               title="删除别名"
                               onClick={() =>
                                 save(
@@ -268,7 +276,7 @@ export function Actors({ editor }: { editor: boolean }) {
                       ))}
                       {editor && (
                         <input
-                          className="alias text-xs w-32"
+                          className="w-32 bg-white/6 border-dashed border-[var(--hairline)] !py-1 !px-[9px] text-xs"
                           placeholder="+ 别名（逗号批量）"
                           maxLength={255}
                           disabled={!!addingAlias[a.id]}
@@ -326,7 +334,7 @@ export function Actors({ editor }: { editor: boolean }) {
           </div>
         )
       ) : (
-        <div className="holo-sheet scroll">
+        <div className="holo-sheet overflow-auto !p-[5px]">
           <table>
             <thead>
               <tr>
@@ -366,13 +374,19 @@ export function Actors({ editor }: { editor: boolean }) {
                 ))
               ) : isError ? (
                 <tr>
-                  <td colSpan={cols} className="empty">
+                  <td
+                    colSpan={cols}
+                    className="text-[var(--fg-dim)] text-center text-[13px] !py-7 !px-[15px]"
+                  >
                     加载失败
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={cols} className="empty">
+                  <td
+                    colSpan={cols}
+                    className="text-[var(--fg-dim)] text-center text-[13px] !py-7 !px-[15px]"
+                  >
                     暂无声优
                   </td>
                 </tr>
@@ -404,11 +418,15 @@ export function Actors({ editor }: { editor: boolean }) {
                       <td>
                         <div className="flex gap-1.5 flex-wrap items-center">
                           {actorAliases.map((x) => (
-                            <span className="badge text-xs chip-enter" key={x.id}>
+                            <span
+                              className="inline-flex items-center gap-[5px] bg-white/10 border border-[var(--hairline)] py-0.5 px-2 rounded-[6px] text-[var(--fg)] text-xs chip-enter"
+                              key={x.id}
+                            >
                               {x.alias_name}
                               {editor && (
                                 <button
                                   type="button"
+                                  className="!bg-transparent !p-0 !border-0"
                                   title="删除别名"
                                   onClick={() =>
                                     save(
@@ -425,7 +443,7 @@ export function Actors({ editor }: { editor: boolean }) {
                           ))}
                           {editor && (
                             <input
-                              className="alias text-xs w-36"
+                              className="w-36 bg-white/6 border-dashed border-[var(--hairline)] !py-1 !px-[9px] text-xs"
                               placeholder="+ 别名（逗号批量）"
                               maxLength={255}
                               disabled={!!addingAlias[a.id]}
@@ -462,8 +480,8 @@ export function Actors({ editor }: { editor: boolean }) {
                             onChange={(next) => toggleActorActive(a, next)}
                           />
                         ) : (
-                          <span className="status-pill inline-flex items-center">
-                            <i className={a.is_active ? 'ok' : ''} />
+                          <span className="inline-flex items-center gap-[5px] py-0.5 px-[9px] rounded-full text-[11px] font-semibold leading-[1.4] border border-[var(--hairline)] bg-white/10 text-[var(--fg)]">
+                            <i className={a.is_active ? 'bg-[var(--ok)]' : ''} />
                             {a.is_active ? '启用' : '停用'}
                           </span>
                         )}
@@ -613,8 +631,8 @@ export function AccountPage({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg font-bold truncate">{user.username}</h1>
-                <span className="status-pill inline-flex items-center text-[11px]">
-                  <i className="ok" />
+                <span className="inline-flex items-center gap-[5px] py-0.5 px-[9px] rounded-full text-[11px] font-semibold leading-[1.4] border border-[var(--hairline)] bg-white/10 text-[var(--fg)]">
+                  <i className="bg-[var(--ok)]" />
                   {roleLabels[user.role]}
                 </span>
               </div>
@@ -807,9 +825,13 @@ export function Accounts({ currentUserId }: { currentUserId?: number }) {
           ))}
         </div>
       ) : usersQuery.isError ? (
-        <div className="holo-sheet empty py-10">加载失败</div>
+        <div className="holo-sheet text-[var(--fg-dim)] text-center text-[13px] grid place-items-center py-10">
+          加载失败
+        </div>
       ) : users.length === 0 ? (
-        <div className="holo-sheet empty py-10">暂无成员</div>
+        <div className="holo-sheet text-[var(--fg-dim)] text-center text-[13px] grid place-items-center py-10">
+          暂无成员
+        </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {users.map((u, idx) => {

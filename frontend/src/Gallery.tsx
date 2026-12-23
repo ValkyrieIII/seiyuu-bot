@@ -371,7 +371,12 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
           <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             <button
               type="button"
-              className={'filter-chip ' + (!actor && !term ? 'active' : '')}
+              className={
+                'inline-flex items-center gap-1.5 py-1 px-[11px] rounded-full text-xs whitespace-nowrap border cursor-pointer ' +
+                (!actor && !term
+                  ? 'bg-[var(--nav-active-bg)] border-[var(--nav-active-border)] text-white font-semibold'
+                  : 'bg-[var(--chip-bg)] border-[var(--chip-border)] text-[var(--chip-fg)] hover:bg-[var(--btn-hover)] hover:text-[var(--btn-hover-fg)]')
+              }
               onClick={() => setParams(cleanParams({}))}
             >
               全部
@@ -380,7 +385,12 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
               <button
                 key={a.id}
                 type="button"
-                className={'filter-chip ' + (actor === a.id ? 'active' : '')}
+                className={
+                  'inline-flex items-center gap-1.5 py-1 px-[11px] rounded-full text-xs whitespace-nowrap border cursor-pointer ' +
+                  (actor === a.id
+                    ? 'bg-[var(--nav-active-bg)] border-[var(--nav-active-border)] text-white font-semibold'
+                    : 'bg-[var(--chip-bg)] border-[var(--chip-border)] text-[var(--chip-fg)] hover:bg-[var(--btn-hover)] hover:text-[var(--btn-hover-fg)]')
+                }
                 onClick={() => setParams(cleanParams({ actor: String(a.id) }))}
               >
                 <span>{a.name}</span>
@@ -438,7 +448,7 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
       {/* Floating batch action bar (admin) */}
       {batchPresence.mounted && (
         <div
-          className="holo-red batch"
+          className="holo-red batch fixed left-1/2 bottom-4 md:bottom-[22px] -translate-x-1/2 py-2 px-2.5 md:py-[9px] md:px-3.5 z-[25] whitespace-nowrap flex items-center justify-between gap-1.5 md:gap-3"
           data-state={batchPresence.closing ? 'closed' : 'open'}
         >
           <div className="relative z-10 flex items-center gap-3">
@@ -660,7 +670,10 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
                       else filmstripRefs.current.delete(p.id)
                     }}
                     className={
-                      'film-thumb p-0 bg-black/40 ' + (active ? 'active' : '')
+                      'w-12 h-12 rounded-[7px] shrink-0 cursor-pointer border-[1.5px] overflow-hidden !p-0 bg-black/40 transition-[opacity,border-color,transform] duration-150 ' +
+                      (active
+                        ? 'opacity-100 border-[var(--lemon)] -translate-y-0.5'
+                        : 'border-white/25 opacity-60 hover:opacity-92')
                     }
                     aria-label={p.filename}
                     aria-current={active ? 'true' : undefined}
@@ -713,23 +726,31 @@ function Tile({
   const [failed, setFailed] = useState(false)
   return (
     <div
-      className={'tile tile-enter group ' + (checked ? 'chosen' : '')}
+      className={
+        'tile tile-enter group relative min-w-0 overflow-hidden rounded-[10px] border-[1.25px] border-[var(--pane-border)] bg-[var(--pane-bg)] ' +
+        (checked ? 'chosen' : '')
+      }
       style={{
         flexGrow: ratio,
         flexBasis: 'calc(' + ratio + ' * var(--row-height))',
         aspectRatio: ratio,
       }}
     >
-      <button className="preview overflow-hidden" onClick={show}>
+      <button
+        className="absolute inset-0 w-full h-full !p-0 !border-0 object-contain overflow-hidden"
+        onClick={show}
+      >
         {failed ? (
-          <div className="tile-fallback">图片加载失败</div>
+          <div className="absolute inset-0 grid place-items-center p-3 text-center text-[var(--fg-dim)] text-xs bg-white/6">
+            图片加载失败
+          </div>
         ) : (
           <img
             alt={p.voice_actor_name}
             src={p.thumb_url || p.url}
             loading="lazy"
             decoding="async"
-            className="transition-transform duration-200 group-hover:scale-[1.03]"
+            className="absolute inset-0 w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
             onLoad={(e) => {
               const { naturalWidth, naturalHeight } = e.currentTarget
               if (naturalWidth > 0 && naturalHeight > 0) {
@@ -739,7 +760,9 @@ function Tile({
             onError={() => setFailed(true)}
           />
         )}
-        <span>{p.voice_actor_name}</span>
+        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-b from-transparent to-[#0a0c10]/80 text-white text-left pt-7 px-2.5 pb-[9px] opacity-0 transition-opacity duration-150">
+          {p.voice_actor_name}
+        </span>
       </button>
       {selectable && (
         <button
@@ -747,10 +770,10 @@ function Tile({
           aria-label={'选择 ' + p.filename}
           aria-pressed={checked}
           className={
-            'tile-check absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-md border p-0 cursor-pointer transition-opacity ' +
+            'tile-check absolute top-[9px] left-[9px] z-10 flex h-6 w-6 items-center justify-center rounded-[7px] border-[1.5px] !p-0 cursor-pointer backdrop-blur-[4px] transition-[opacity,background-color,border-color] duration-150 ' +
             (checked
-              ? 'checked opacity-100'
-              : 'opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 border-white/50 bg-black/45 text-transparent hover:bg-black/65')
+              ? 'checked opacity-100 text-[#121316]'
+              : 'opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 border-white/75 bg-[#0c0e12]/56 text-transparent hover:bg-black/65')
           }
           onClick={(e) => {
             e.stopPropagation()

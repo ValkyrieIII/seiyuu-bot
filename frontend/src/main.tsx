@@ -78,7 +78,7 @@ const catHeadphoneIcon = (
 )
 
 const brand = (
-  <span className="brand-link">
+  <span className="brand-link inline-flex items-center gap-2 text-white no-underline font-bold text-[14px] tracking-[0.02em] shrink-0">
     {brandLogo}
     <span>Seiyuu∞Bot</span>
   </span>
@@ -187,10 +187,10 @@ function CommandPalette({
 
   return (
     <Modal title="命令面板" open={open} close={close}>
-      <div className="palette-search">
-        <Search className="palette-search-icon" />
+      <div className="relative mb-2.5">
+        <Search className="absolute left-[11px] top-1/2 -translate-y-1/2 !w-[15px] !h-[15px] text-[var(--fg-dim)] pointer-events-none" />
         <input
-          className="w-full"
+          className="w-full !pl-[34px]"
           placeholder="查找页面、操作或声优…"
           value={term}
           onChange={(e) => setTerm(e.target.value)}
@@ -212,18 +212,24 @@ function CommandPalette({
           }}
         />
       </div>
-      <div className="palette-list">
+      <div className="max-h-[320px] overflow-y-auto grid gap-2">
         {filteredActions.length > 0 && (
-          <div className="palette-group">
-            <div className="palette-group-title">页面与操作</div>
+          <div className="grid gap-0.5">
+            <div className="text-[11px] font-semibold text-[var(--fg-dim)] px-2.5 pt-1 pb-0.5">
+              页面与操作
+            </div>
             {filteredActions.map((item, idx) => {
               const Icon = item.Icon
+              const isHi = idx === highlight
               return (
                 <button
                   key={item.key}
                   type="button"
                   className={
-                    'palette-item' + (idx === highlight ? ' highlighted' : '')
+                    'group w-full border py-2 px-2.5 rounded-[7px] text-[var(--fg)] text-[13px] hover:bg-white/14 hover:border-[var(--hairline)] ' +
+                    (isHi
+                      ? 'bg-white/14 border-[var(--hairline)]'
+                      : 'border-transparent bg-transparent')
                   }
                   onMouseEnter={() => setHighlight(idx)}
                   onClick={() => {
@@ -233,24 +239,34 @@ function CommandPalette({
                 >
                   <Icon />
                   <span>{item.label}</span>
-                  <ArrowRight className="palette-arrow" />
+                  <ArrowRight
+                    className={
+                      'ml-auto !w-3.5 !h-3.5 text-[var(--fg-dim)] transition-[opacity,transform] duration-150 group-hover:opacity-100 group-hover:translate-x-0.5 ' +
+                      (isHi ? 'opacity-100 translate-x-0.5' : 'opacity-0')
+                    }
+                  />
                 </button>
               )
             })}
           </div>
         )}
         {matchedActors.length > 0 && (
-          <div className="palette-group">
-            <div className="palette-group-title">声优图库</div>
+          <div className="grid gap-0.5">
+            <div className="text-[11px] font-semibold text-[var(--fg-dim)] px-2.5 pt-1 pb-0.5">
+              声优图库
+            </div>
             {matchedActors.map((actor, idx) => {
               const flatIdx = actionCount + idx
+              const isHi = flatIdx === highlight
               return (
                 <button
                   key={actor.id}
                   type="button"
                   className={
-                    'palette-item' +
-                    (flatIdx === highlight ? ' highlighted' : '')
+                    'group w-full border py-2 px-2.5 rounded-[7px] text-[var(--fg)] text-[13px] hover:bg-white/14 hover:border-[var(--hairline)] ' +
+                    (isHi
+                      ? 'bg-white/14 border-[var(--hairline)]'
+                      : 'border-transparent bg-transparent')
                   }
                   onMouseEnter={() => setHighlight(flatIdx)}
                   onClick={() => {
@@ -260,25 +276,36 @@ function CommandPalette({
                 >
                   <Mic2 />
                   <span>{actor.name}</span>
-                  <small className="ml-auto mono">{actor.image_count}</small>
+                  <small className="ml-auto font-mono">{actor.image_count}</small>
                 </button>
               )
             })}
           </div>
         )}
         {allItems.length === 0 && (
-          <div className="empty py-8">未找到匹配项</div>
+          <div className="text-[var(--fg-dim)] text-center text-[13px] grid place-items-center py-8">
+            未找到匹配项
+          </div>
         )}
       </div>
-      <div className="palette-footer">
-        <span>
-          <kbd className="kbd">↑↓</kbd> 选择
+      <div className="flex items-center gap-3.5 mt-3 pt-2.5 border-t border-[var(--hairline)] text-[11px] text-[var(--fg-dim)]">
+        <span className="inline-flex items-center gap-[5px]">
+          <kbd className="inline-flex items-center justify-center text-[10px] font-mono leading-none px-1.5 py-[3px] rounded-[5px] border border-[var(--hairline)] bg-white/8 text-[var(--fg-soft)]">
+            ↑↓
+          </kbd>{' '}
+          选择
         </span>
-        <span>
-          <kbd className="kbd">Enter</kbd> 跳转
+        <span className="inline-flex items-center gap-[5px]">
+          <kbd className="inline-flex items-center justify-center text-[10px] font-mono leading-none px-1.5 py-[3px] rounded-[5px] border border-[var(--hairline)] bg-white/8 text-[var(--fg-soft)]">
+            Enter
+          </kbd>{' '}
+          跳转
         </span>
-        <span>
-          <kbd className="kbd">Esc</kbd> 关闭
+        <span className="inline-flex items-center gap-[5px]">
+          <kbd className="inline-flex items-center justify-center text-[10px] font-mono leading-none px-1.5 py-[3px] rounded-[5px] border border-[var(--hairline)] bg-white/8 text-[var(--fg-soft)]">
+            Esc
+          </kbd>{' '}
+          关闭
         </span>
       </div>
     </Modal>
@@ -337,12 +364,12 @@ function LoginScreen({
 
   return (
     <div
-      className="login-stage"
+      className="min-h-dvh relative flex flex-col px-4 pt-3.5 pb-6 md:px-[clamp(20px,4.5vw,56px)] md:pt-[22px] md:pb-7"
       onPointerMove={handleMove}
       onPointerLeave={resetTilt}
     >
-      <div className="login-topbar">
-        <div className="login-hero-brand">
+      <div className="flex items-center justify-between gap-3 z-[5]">
+        <div className="inline-flex items-center gap-2.5 py-1.5 pl-2.5 pr-3 rounded-full bg-[#121016]/44 border border-white/26 backdrop-blur-[10px]">
           {brand}
           <span className="font-mono text-[10px] px-2 py-0.5 rounded-full border border-white/30 bg-white/10 text-white">
             CONSOLE
@@ -351,14 +378,14 @@ function LoginScreen({
         <ThemePill light={light} toggle={toggle} />
       </div>
 
-      <div className="login-grid">
-        <div className="login-hero-footer hidden md:flex items-center gap-2 text-xs text-white/90">
+      <div className="flex-1 w-full flex flex-col md:flex-row items-center justify-center md:justify-end relative gap-[18px] md:gap-0 py-4 md:pr-[clamp(0px,4vw,64px)]">
+        <div className="hidden md:flex items-center gap-2 text-xs text-white/90 absolute left-0 bottom-1 bg-[#121016]/44 border border-white/24 backdrop-blur-[10px] rounded-full py-[5px] px-3">
           <span className="w-2 h-2 rounded-full bg-emerald-300 live-dot" />
           <span>{demo ? 'Mock 演示模式' : '已连接服务'}</span>
         </div>
 
         <form
-          className={`holo-sheet login-card ${focused ? 'is-focused' : ''}`}
+          className={`holo-sheet login-card !px-5 !py-6 md:!px-[34px] md:!pt-8 md:!pb-7 flex flex-col justify-between gap-5 overflow-hidden ${focused ? 'is-focused' : ''}`}
           style={{
             transform: `perspective(960px) rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg)`,
             ['--mx' as string]: `${tilt.mx.toFixed(1)}%`,
@@ -390,7 +417,10 @@ function LoginScreen({
             }
           }}
         >
-          <div className="login-sheen" aria-hidden="true" />
+          <div
+            className="login-sheen absolute inset-0 pointer-events-none opacity-75 transition-opacity duration-200"
+            aria-hidden="true"
+          />
 
           {/* Top Zone: Brand + Status */}
           <div className="flex items-center justify-between gap-3">
@@ -421,22 +451,23 @@ function LoginScreen({
             <div className="grid gap-4">
               <label className="block">
                 <span className="text-xs font-medium opacity-75">用户名</span>
-                <div className="login-input-wrap">
-                  <UserIcon className="w-4 h-4 login-input-icon" />
+                <div className="relative mt-1.5 group">
+                  <UserIcon className="w-4 h-4 absolute left-[11px] top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none transition-colors duration-150 group-focus-within:text-[var(--accent)]" />
                   <input
                     name="username"
                     required
                     autoComplete="username"
                     placeholder="输入用户名"
                     defaultValue={demo ? 'admin' : ''}
+                    className="w-full h-[46px] !py-2.5 !pl-[38px] !pr-3.5 !mt-0 text-sm"
                   />
                 </div>
               </label>
 
               <label className="block">
                 <span className="text-xs font-medium opacity-75">密码</span>
-                <div className="login-input-wrap">
-                  <Lock className="w-4 h-4 login-input-icon" />
+                <div className="relative mt-1.5 group">
+                  <Lock className="w-4 h-4 absolute left-[11px] top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none transition-colors duration-150 group-focus-within:text-[var(--accent)]" />
                   <input
                     type="password"
                     name="password"
@@ -444,6 +475,7 @@ function LoginScreen({
                     autoComplete="current-password"
                     placeholder="输入密码"
                     defaultValue={demo ? 'admin123' : ''}
+                    className="w-full h-[46px] !py-2.5 !pl-[38px] !pr-3.5 !mt-0 text-sm"
                   />
                 </div>
               </label>
@@ -512,8 +544,11 @@ function Auth() {
   }, [user, location.pathname])
   if (isPending)
     return (
-      <div className="boot-screen" role="status">
-        <Loader2 className="animate-spin" />
+      <div
+        className="min-h-dvh flex flex-col items-center justify-center gap-3 text-[var(--fg-soft)]"
+        role="status"
+      >
+        <Loader2 className="animate-spin !w-[22px] !h-[22px] text-[var(--lemon)]" />
         <span className="text-xs">正在连接…</span>
       </div>
     )
@@ -588,21 +623,27 @@ function Shell({
   return (
     <Uploads>
       <div className="min-h-dvh flex flex-col">
-        <header className="topbar-wrap">
-          <div className="holo-sheet topbar">
+        <header className="sticky top-0 z-20 w-full max-w-[1280px] mx-auto px-3 pt-2.5 md:px-5 md:pt-3.5">
+          <div className="holo-sheet !py-2 !px-2.5 md:!px-3.5 flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2.5">
             <div className="flex items-center gap-4 min-w-0 flex-wrap">
-              <Link to="/" className="brand-link">
+              <Link
+                to="/"
+                className="brand-link inline-flex items-center gap-2 text-[var(--fg)] no-underline font-bold text-[14px] tracking-[0.02em] shrink-0"
+              >
                 {brandLogo}
                 <span>Seiyuu∞Bot</span>
               </Link>
-              <nav className="topnav" aria-label="主导航">
+              <nav className="flex items-center gap-1" aria-label="主导航">
                 {links.map(({ path, label }) => (
                   <NavLink
                     key={path}
                     to={path}
                     end={path === '/'}
                     className={({ isActive }) =>
-                      'nav-tab' + (isActive ? ' active' : '')
+                      'py-1.5 px-3 rounded-[7px] text-[13px] border no-underline gap-1.5 transition-[background-color,border-color,color,transform] duration-200 hover:-translate-y-px active:scale-95 ' +
+                      (isActive
+                        ? 'bg-[var(--nav-active-bg)] border-[var(--nav-active-border)] text-white font-semibold'
+                        : 'text-[var(--fg-soft)] border-transparent bg-transparent hover:bg-[var(--nav-hover-bg)] hover:text-[var(--btn-hover-fg)]')
                     }
                   >
                     {label}
@@ -610,10 +651,10 @@ function Shell({
                 ))}
               </nav>
             </div>
-            <div className="topbar-right">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="wire-btn mono text-[11px] hidden sm:inline-flex"
+                className="wire-btn font-mono text-[11px] hidden sm:inline-flex"
                 onClick={palette}
                 title="快速查找 (Ctrl+K)"
               >
@@ -623,22 +664,24 @@ function Shell({
               <NavLink
                 to="/account"
                 className={({ isActive }) =>
-                  'topbar-user hover:bg-white/15 transition-colors rounded-lg px-2 py-1 no-underline text-inherit flex items-center gap-2' +
+                  'hidden md:inline-flex items-center gap-2 leading-[1.2] px-2 py-1 border-l border-[var(--hairline)] rounded-lg text-inherit no-underline cursor-pointer hover:bg-white/15 transition-colors' +
                   (isActive ? ' bg-white/15' : '')
                 }
                 title="进入个人账号页"
               >
-                <span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold bg-white/20 border border-white/40 text-white shrink-0">
+                <span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold bg-[var(--avatar-bg)] border border-[var(--avatar-border)] text-[var(--avatar-fg)] shrink-0">
                   {user.username.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="flex flex-col items-start leading-tight">
-                  <b>{user.username}</b>
-                  <small>{roleLabels[user.role]}</small>
+                  <b className="text-xs font-semibold">{user.username}</b>
+                  <small className="text-[10px] text-[var(--fg-dim)]">
+                    {roleLabels[user.role]}
+                  </small>
                 </span>
               </NavLink>
               <button
                 type="button"
-                className="topbar-icon-btn"
+                className="py-[5px] px-[7px] border-[var(--hairline)] bg-[var(--icon-btn-bg)] hover:bg-[var(--icon-btn-hover)] text-[var(--fg-soft)] hover:text-[var(--btn-hover-fg)]"
                 title="退出登录"
                 aria-label="退出登录"
                 onClick={() => save(api.logout, expire, [])}
@@ -648,7 +691,7 @@ function Shell({
             </div>
           </div>
         </header>
-        <main className="workspace flex-1">
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-3 pt-3.5 pb-[92px] md:px-5 md:pt-[18px] md:pb-24">
           <div key={location.pathname} className="page-enter">
             <Routes>
               <Route path="/" element={<Dashboard />} />
