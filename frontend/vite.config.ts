@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
     loadEnv(mode, process.cwd()).VITE_BACKEND_TARGET || 'http://localhost:8080'
   const proxy = { target, changeOrigin: true }
   return {
-    base: './',
+    base: '/',
     plugins: [react(), tailwind()],
     server: { host: '0.0.0.0', proxy: { '/admin': proxy, '/health': proxy } },
   }

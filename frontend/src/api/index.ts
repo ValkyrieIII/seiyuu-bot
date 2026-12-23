@@ -11,6 +11,31 @@ import type {
   Envelope,
 } from './types'
 export const demo = import.meta.env.VITE_USE_MOCK !== 'false'
+const errorMessages: Record<string, string> = {
+  'invalid credentials': '账号或密码错误',
+  duplicate: '记录已存在',
+  'not found': '记录不存在',
+  'wrong password': '原密码错误',
+  'password must be 8-72 bytes': '密码长度需为 8–72 字节',
+  'empty update': '没有需要更新的内容',
+  'cannot disable or demote the last active admin': '不能停用或降级最后一个启用的管理员',
+  'missing object or invalid size': '文件缺失或大小无效',
+  'invalid file_hash': '文件哈希无效',
+  'unsupported content type': '不支持的图片格式',
+  'invalid upload key': '上传凭证无效',
+  'operation failed': '操作失败，请稍后重试',
+  'internal error': '服务器内部错误，请稍后重试',
+  'invalid body': '请求参数格式错误',
+  'invalid filter': '筛选条件无效',
+  'invalid range': '时间范围无效',
+  'empty name': '名称不能为空',
+  'empty alias': '别名不能为空',
+  'invalid username': '用户名无效',
+  'password changed': '密码已修改，请重新登录',
+}
+function translateError(detail: string) {
+  return errorMessages[detail.trim().toLowerCase()] ?? detail
+}
 async function request<T>(
   path: string,
   method = 'GET',
@@ -32,14 +57,22 @@ async function request<T>(
     const response = await fetch('/admin/api/' + path, {
       method,
       credentials: 'same-origin',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: JSON.stringify(body),
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
     })
     if (response.status === 401 && path !== 'auth/login')
       window.dispatchEvent(new Event('expired'))
-    result = await response.json()
+    const contentType = response.headers.get('content-type') ?? ''
+    const text = await response.text()
+    if (!contentType.includes('application/json'))
+      throw Error(`服务暂时不可用 (${response.status})`)
+    try {
+      result = JSON.parse(text) as Envelope<T>
+    } catch {
+      throw Error(`服务暂时不可用 (${response.status})`)
+    }
   }
-  if (result.status === 'error') throw Error(result.detail)
+  if (result.status === 'error') throw Error(translateError(result.detail))
   return result.data
 }
 export const api = {
@@ -53,8 +86,12 @@ export const api = {
       new_password,
     }),
   users: () => request<User[]>('users'),
-  createUser: (body: Pick<User, 'username' | 'role'> & { password: string }) =>
-    request<User>('users', 'POST', body),
+  createUser: (
+    body: Pick<User, 'username' | 'role'> & {
+      password: string
+      nickname?: string
+    },
+  ) => request<User>('users', 'POST', body),
   user: (
     id: number,
     body: Partial<Pick<User, 'role' | 'is_active'>> & { password?: string },
@@ -90,6 +127,7 @@ export const api = {
     file_hash: string,
     progress: (n: number) => void,
     signal: AbortSignal,
+    thumb?: Blob,
   ) {
     const meta = { voice_actor_id, file_hash }
     signal.throwIfAborted()
@@ -97,6 +135,7 @@ export const api = {
       ...meta,
       size_bytes: blob.size,
       content_type: blob.type,
+      ...(thumb ? { thumb_size_bytes: thumb.size, with_thumb: true } : {}),
     })
     progress(40)
     if (demo) await (await import('./mock')).put(signed.upload_url, blob)
@@ -111,11 +150,30 @@ export const api = {
       ).ok
     )
       throw Error('对象上传失败')
+    let thumb_key: string | undefined
+    if (thumb && signed.thumb_upload_url && signed.thumb_key) {
+      progress(65)
+      signal.throwIfAborted()
+      if (demo) await (await import('./mock')).put(signed.thumb_upload_url, thumb)
+      else if (
+        !(
+          await fetch(signed.thumb_upload_url, {
+            method: 'PUT',
+            headers: signed.thumb_headers,
+            body: thumb,
+            signal,
+          })
+        ).ok
+      )
+        throw Error('缩略图上传失败')
+      thumb_key = signed.thumb_key
+    }
     progress(85)
     signal.throwIfAborted()
     await request('images/confirm', 'POST', {
       ...meta,
       storage_key: signed.storage_key,
+      ...(thumb_key ? { thumb_key } : {}),
     })
   },
 }

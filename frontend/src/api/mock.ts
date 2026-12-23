@@ -135,6 +135,9 @@ type Body = Partial<User & Actor & Alias & Photo> & {
   old_password?: string
   new_password?: string
   storage_key?: string
+  with_thumb?: boolean
+  thumb_size_bytes?: number
+  thumb_key?: string
 }
 function dispatch(path: string, method: string, b: Body) {
   const url = new URL(path, 'https://mock.invalid/')
@@ -179,7 +182,7 @@ function dispatch(path: string, method: string, b: Body) {
       users.push({
         id: ++sequence,
         username,
-        nickname: '',
+        nickname: b.nickname?.trim() ?? '',
         role: b.role ?? 'contributor',
         is_active: true,
       })
@@ -206,24 +209,31 @@ function dispatch(path: string, method: string, b: Body) {
     }
     return user
   }
-  if (route === 'system')
+  if (route === 'system') {
+    const t = Math.floor(Date.now() / 1000)
+    const mem = Math.max(42, Math.min(82, Math.round(62 + Math.sin(t / 7) * 5 + (Math.random() - 0.5) * 3)))
+    const disk = 38
+    const cpuRatio = Math.max(0.18, Math.min(3.4, 0.84 + Math.cos(t / 5) * 0.42 + (Math.random() - 0.5) * 0.28))
+    const goroutines = Math.max(32, Math.round(48 + Math.sin(t / 4) * 6 + (Math.random() - 0.5) * 4))
+    const allocMb = Math.round((32 + Math.sin(t / 6) * 4 + (Math.random() - 0.5) * 2) * 10) / 10
     return {
-      uptime_seconds: 389025,
+      uptime_seconds: 389025 + (t % 86400),
       runtime: {
         go_version: 'go1.25',
         os: 'linux',
         arch: 'amd64',
         num_cpu: 4,
-        goroutines: 48,
-        alloc_mb: 32,
+        goroutines,
+        alloc_mb: allocMb,
       },
       dependencies: { db: true, r2: true, bot: true },
       host: {
-        mem: { used_percent: 62 },
-        disk: { used_percent: 38 },
-        load_avg: ['0.84'],
+        mem: { used_percent: mem },
+        disk: { used_percent: disk },
+        load_avg: [cpuRatio.toFixed(2)],
       },
     }
+  }
   if (route === 'metrics') return metrics(q.get('range')!)
   if (route === 'overview')
     return {
@@ -272,6 +282,17 @@ function dispatch(path: string, method: string, b: Body) {
     const prefix = me.id + '-' + actor.id + '-'
     if (key === 'presign') {
       const storage_key = prefix + ++sequence + '.webp'
+      if (b.with_thumb) {
+        const thumb_key = prefix + ++sequence + '-thumb.webp'
+        return {
+          storage_key,
+          upload_url: storage_key,
+          headers: {},
+          thumb_key,
+          thumb_upload_url: thumb_key,
+          thumb_headers: {},
+        }
+      }
       return { storage_key, upload_url: storage_key, headers: {} }
     }
     const filename = b.storage_key!
@@ -279,12 +300,19 @@ function dispatch(path: string, method: string, b: Body) {
     const blob = requireValue(objects.get(filename))
     objects.delete(filename)
     const src = URL.createObjectURL(blob)
+    let thumb_url = src
+    if (b.thumb_key) {
+      check(b.thumb_key.startsWith(prefix))
+      const thumbBlob = requireValue(objects.get(b.thumb_key))
+      objects.delete(b.thumb_key)
+      thumb_url = URL.createObjectURL(thumbBlob)
+    }
     photos.unshift({
       id: ++sequence,
       voice_actor_id: actor.id,
       voice_actor_name: actor.name,
       url: src,
-      thumb_url: src,
+      thumb_url,
       filename,
       size_kb: Math.ceil(blob.size / 1024),
       created_at: ago(0),

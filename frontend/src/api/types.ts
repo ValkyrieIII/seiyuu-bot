@@ -77,6 +77,9 @@ export type Signature = {
   storage_key: string
   upload_url: string
   headers: Record<string, string>
+  thumb_key?: string
+  thumb_upload_url?: string
+  thumb_headers?: Record<string, string>
 }
 export type Envelope<T> =
   { status: 'ok'; data: T } | { status: 'error'; detail: string }
