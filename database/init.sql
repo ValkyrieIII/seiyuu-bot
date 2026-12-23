@@ -27,14 +27,20 @@ CREATE TABLE IF NOT EXISTS images (
     voice_actor_id INT NOT NULL COMMENT '声优ID',
     filename VARCHAR(255) NOT NULL UNIQUE COMMENT '文件名',
     file_path VARCHAR(512) NOT NULL COMMENT '文件路径',
+    storage_key VARCHAR(512) NULL COMMENT '对象存储相对路径（不含域名）',
+    thumb_key VARCHAR(512) NULL COMMENT '缩略图相对路径（不含域名）',
     size_kb INT DEFAULT 0 COMMENT '文件大小（KB）',
-    file_hash VARCHAR(64) COMMENT 'MD5哈希值（去重）',
+    file_hash VARCHAR(64) COMMENT 'MD5/SHA256哈希值（去重）',
     is_active TINYINT DEFAULT 1 COMMENT '是否激活',
+    status VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT '审核状态（active/pending/rejected）',
+    uploaded_by BIGINT NULL COMMENT '上传者用户ID',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '上传时间',
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     FOREIGN KEY (voice_actor_id) REFERENCES voice_actors(id) ON DELETE CASCADE,
     INDEX idx_voice_actor_id (voice_actor_id),
     INDEX idx_is_active (is_active),
+    INDEX idx_images_status (status),
+    INDEX idx_images_storage_key (storage_key(255)),
     INDEX idx_file_hash (file_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='图片资源表';
 

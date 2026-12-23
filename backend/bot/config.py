@@ -29,6 +29,13 @@ class Settings(BaseSettings):
 
     cooldown_duration: int = 1
     image_folder: str = "images"
+    storage_backend: Literal["local", "s3"] = "local"
+    r2_endpoint: str = ""
+    r2_bucket: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_public_base_url: str = ""
+    r2_region: str = "auto"
     bot_qq: str = ""
     group_id: str = ""
     onebot_access_token: str = ""
@@ -80,6 +87,18 @@ class Settings(BaseSettings):
                 errors.append("QQ_APP_ID must be set in production")
             if self.qq_app_secret.strip().lower() in insecure_tokens:
                 errors.append("QQ_APP_SECRET must be set to a production secret")
+
+        if self.storage_backend == "s3":
+            if not self.r2_endpoint.strip():
+                errors.append("R2_ENDPOINT must be set when STORAGE_BACKEND=s3")
+            if not self.r2_bucket.strip():
+                errors.append("R2_BUCKET must be set when STORAGE_BACKEND=s3")
+            if self.r2_access_key_id.strip().lower() in {"", "change_me"}:
+                errors.append("R2_ACCESS_KEY_ID must be set when STORAGE_BACKEND=s3")
+            if self.r2_secret_access_key.strip().lower() in insecure_tokens:
+                errors.append("R2_SECRET_ACCESS_KEY must be set when STORAGE_BACKEND=s3")
+            if not self.r2_public_base_url.strip():
+                errors.append("R2_PUBLIC_BASE_URL must be set when STORAGE_BACKEND=s3")
 
         if errors:
             raise ValueError("; ".join(errors))

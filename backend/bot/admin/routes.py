@@ -15,6 +15,7 @@ from loguru import logger
 from sqlalchemy import func
 
 from bot.config import settings
+from bot.storage import resolve_image_public_url, resolve_thumb_public_url
 from .schemas import AliasCreate, VoiceActorCreate, VoiceActorUpdate, ImageUpdate
 
 # voice_actor 模型/工具/服务延迟导入，避免在 NoneBot 插件加载前 import 导致插件注册失败
@@ -353,6 +354,11 @@ def register_admin_routes(driver) -> None:
                     "voice_actor_name": actor.name,
                     "filename": img.filename,
                     "file_path": img.file_path,
+                    "storage_key": img.storage_key,
+                    "thumb_key": img.thumb_key,
+                    "url": resolve_image_public_url(img),
+                    "thumb_url": resolve_thumb_public_url(img),
+                    "status": img.status or "active",
                     "size_kb": img.size_kb or 0,
                     "file_hash": img.file_hash or "",
                     "is_active": bool(img.is_active),

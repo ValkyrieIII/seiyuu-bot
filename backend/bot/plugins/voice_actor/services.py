@@ -109,7 +109,9 @@ class ImageService:
                 session.query(func.count(Image.id))
                 .filter(
                     and_(
-                        Image.voice_actor_id == voice_actor_id, Image.is_active == True
+                        Image.voice_actor_id == voice_actor_id,
+                        Image.is_active == True,
+                        Image.status == "active",
                     )
                 )
                 .scalar()
@@ -126,7 +128,9 @@ class ImageService:
                 session.query(Image)
                 .filter(
                     and_(
-                        Image.voice_actor_id == voice_actor_id, Image.is_active == True
+                        Image.voice_actor_id == voice_actor_id,
+                        Image.is_active == True,
+                        Image.status == "active",
                     )
                 )
                 .offset(offset)
@@ -155,7 +159,9 @@ class ImageService:
                 session.query(Image)
                 .filter(
                     and_(
-                        Image.voice_actor_id == voice_actor_id, Image.is_active == True
+                        Image.voice_actor_id == voice_actor_id,
+                        Image.is_active == True,
+                        Image.status == "active",
                     )
                 )
                 .limit(limit)

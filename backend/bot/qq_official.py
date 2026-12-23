@@ -15,6 +15,7 @@ from nonebot.drivers import Request
 from bot.config import settings
 from bot.identity import resolve_qq_identity
 from bot.observability import elapsed_ms, record_event
+from bot.storage import resolve_image_public_url
 
 
 class RecentMessages:
@@ -73,9 +74,8 @@ def _image_path(image):
     return path
 
 
-async def _send_image(bot, event, matcher, path, text=""):
-    """显式提交媒体上传参数，发送时关联原消息而不触发主动发送。"""
-    content = path.read_bytes()
+async def _send_image(bot, event, matcher, path=None, text="", *, image_url=None, file_name=None):
+    """显式提交媒体上传参数：优先传公网 HTTPS URL 让腾讯直拉，未配置时回退本地文件字节上传。"""
     is_group = isinstance(event, GroupMessageCreateEvent)
     if is_group:
         target = event.group_openid
@@ -90,19 +90,25 @@ async def _send_image(bot, event, matcher, path, text=""):
         upload_part = bot._c2c_upload_part
         url_parts = ("v2", "users", target, "files")
 
-    data = {"file_type": 1, "file_name": path.name, "srv_send_msg": False}
-    if len(content) <= 5 * 1024 * 1024:
-        data["file_data"] = b64encode(content).decode("ascii")
+    if image_url:
+        data = {"file_type": 1, "url": image_url, "srv_send_msg": False}
     else:
-        prepared = await prepare_upload(
-            **target_param, file_type=1, file_name=path.name, file_size=len(content),
-            md5=hashlib.md5(content).hexdigest(), sha1=hashlib.sha1(content).hexdigest(),
-            md5_10m=hashlib.md5(content[:10 * 1024 * 1024]).hexdigest(),
-        )
-        for index, part in enumerate(prepared.parts):
-            chunk = content[index * prepared.block_size:(index + 1) * prepared.block_size]
-            await upload_part(target, prepared.upload_id, part.index, part.presigned_url, chunk)
-        data["upload_id"] = prepared.upload_id
+        if path is None:
+            raise FileNotFoundError("既无公网图片 URL 也无本地图片路径")
+        content = path.read_bytes()
+        data = {"file_type": 1, "file_name": file_name or path.name, "srv_send_msg": False}
+        if len(content) <= 5 * 1024 * 1024:
+            data["file_data"] = b64encode(content).decode("ascii")
+        else:
+            prepared = await prepare_upload(
+                **target_param, file_type=1, file_name=data["file_name"], file_size=len(content),
+                md5=hashlib.md5(content).hexdigest(), sha1=hashlib.sha1(content).hexdigest(),
+                md5_10m=hashlib.md5(content[:10 * 1024 * 1024]).hexdigest(),
+            )
+            for index, part in enumerate(prepared.parts):
+                chunk = content[index * prepared.block_size:(index + 1) * prepared.block_size]
+                await upload_part(target, prepared.upload_id, part.index, part.presigned_url, chunk)
+            data["upload_id"] = prepared.upload_id
 
     uploaded = await bot._request(Request(
         "POST", bot.adapter.get_api_base().joinpath(*url_parts), json=data,
@@ -186,8 +192,11 @@ async def handle_message(bot, event, matcher):
             if actor:
                 reply += f"\n今天你的妈妈是：{actor.name}"
             image = ImageService.get_image_by_id(image_id) if image_id else None
+            image_url = resolve_image_public_url(image) if image else None
             path = _image_path(image) if image else None
-            if path and path.is_file():
+            if image_url:
+                await _send_image(bot, event, matcher, text=reply, image_url=image_url)
+            elif path and path.is_file():
                 await _send_image(bot, event, matcher, path, reply)
             else:
                 await matcher.send(reply)
@@ -227,14 +236,18 @@ async def handle_message(bot, event, matcher):
                          error_code="NO_ACTIVE_IMAGE", duration_ms=elapsed_ms(started))
             await matcher.send(f"抱歉，{actor.name} 没有可用的图片")
             return
-        path = _image_path(image)
-        if not path.is_file():
-            record_event(user_id=user_id, group_id=group_id, command="voice_actor",
-                         status="file_missing", voice_actor_id=actor.id, image_id=image.id,
-                         error_code="IMAGE_FILE_MISSING", duration_ms=elapsed_ms(started))
-            await matcher.send("错误：图片文件不存在")
-            return
-        await _send_image(bot, event, matcher, path)
+        image_url = resolve_image_public_url(image)
+        if image_url:
+            await _send_image(bot, event, matcher, image_url=image_url)
+        else:
+            path = _image_path(image)
+            if not path.is_file():
+                record_event(user_id=user_id, group_id=group_id, command="voice_actor",
+                             status="file_missing", voice_actor_id=actor.id, image_id=image.id,
+                             error_code="IMAGE_FILE_MISSING", duration_ms=elapsed_ms(started))
+                await matcher.send("错误：图片文件不存在")
+                return
+            await _send_image(bot, event, matcher, path)
         CooldownService.update_cooldown(user_id)
         record_event(user_id=user_id, group_id=group_id, command="voice_actor", status="success",
                      voice_actor_id=actor.id, image_id=image.id, duration_ms=elapsed_ms(started))

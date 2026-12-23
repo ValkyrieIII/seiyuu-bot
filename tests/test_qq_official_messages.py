@@ -85,6 +85,30 @@ def test_group_text_sends_one_image_and_deduplicates(monkeypatch, tmp_path):
     assert bot.post_group_messages.await_args.kwargs["msg_id"] == event.id
 
 
+def test_group_text_prefers_r2_public_url_when_configured(monkeypatch, tmp_path):
+    image = SimpleNamespace(
+        id=4,
+        filename="actor.webp",
+        file_path=str(tmp_path / "missing.jpg"),
+        storage_key="images/声优甲/abc123.webp",
+    )
+    setup_services(monkeypatch, image)
+    monkeypatch.setattr(official.settings, "r2_public_base_url", "https://pub-demo.r2.dev")
+    bot = fake_bot()
+    matcher = SimpleNamespace(send=AsyncMock())
+    event = group_event("声优甲", event_id="msg-r2")
+
+    asyncio.run(official.handle_message(bot, event, matcher))
+
+    bot.post_group_messages.assert_awaited_once()
+    request = bot._request.await_args.args[0]
+    assert request.json["file_type"] == 1
+    assert request.json["srv_send_msg"] is False
+    assert "file_data" not in request.json
+    assert request.json["url"].startswith("https://pub-demo.r2.dev/images/")
+    assert request.json["url"].endswith("/abc123.webp")
+
+
 def test_group_mentions_other_or_everyone_are_ignored(monkeypatch, tmp_path):
     image = SimpleNamespace(id=3, filename="x.jpg", file_path=str(tmp_path / "x.jpg"))
     setup_services(monkeypatch, image)
