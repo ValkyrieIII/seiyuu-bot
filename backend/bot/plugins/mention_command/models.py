@@ -63,6 +63,10 @@ def get_session():
 
 def init_db():
     """初始化数据库（创建签到表）"""
+    if settings.app_env == "production":
+        logger.info("生产环境由 database/migrations/*.sql 管理签到表结构，跳过自动建表")
+        return
+
     try:
         Base.metadata.create_all(bind=engine)
         logger.info("签到表初始化完成")

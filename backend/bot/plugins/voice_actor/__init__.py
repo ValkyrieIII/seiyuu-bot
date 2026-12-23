@@ -6,6 +6,7 @@ import threading
 
 from loguru import logger
 
+from bot.config import settings
 from .models import init_db
 from .utils import scan_image_records
 from bot.monitor import start_image_watcher
@@ -30,7 +31,9 @@ def _initial_scan_and_watch() -> None:
         logger.error(f"声优插件后台扫描失败: {e}")
 
 
-if _db_ready:
+if settings.storage_backend != "local" or settings.app_env == "production":
+    logger.info("跳过本地图片扫描和监听，存储={}，环境={}", settings.storage_backend, settings.app_env)
+elif _db_ready:
     threading.Thread(
         target=_initial_scan_and_watch,
         name="voice-actor-initial-scan",

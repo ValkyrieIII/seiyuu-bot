@@ -33,6 +33,24 @@ services:
         max-file: "5"
 
 
+  admin:
+    image: ${ADMIN_IMAGE:?ADMIN_IMAGE is required in production}
+    build: null
+    environment:
+      APP_ENV: production
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
   frontend:
     image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE is required in production}
     build: null

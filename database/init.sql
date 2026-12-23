@@ -126,3 +126,15 @@ LEFT JOIN images i ON va.id = i.voice_actor_id AND i.is_active = 1
 LEFT JOIN aliases a ON va.id = a.target_voice_actor_id AND a.is_active = 1
 WHERE va.is_active = 1
 GROUP BY va.id, va.name;
+
+CREATE TABLE IF NOT EXISTS admin_users (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    username VARCHAR(64) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    nickname VARCHAR(128) NOT NULL DEFAULT '',
+    role ENUM('admin','trusted','contributor') NOT NULL DEFAULT 'contributor',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_admin_users_role_active (role, is_active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -191,10 +191,13 @@ def get_session():
 
 
 def init_db():
-    """初始化数据库（创建所有表）和文件夹结构"""
+    """非生产环境自动建表，保留空表的初始声优数据填充。"""
     try:
-        Base.metadata.create_all(bind=engine)
-        logger.info("数据库表初始化完成")
+        if settings.app_env == "production":
+            logger.info("生产环境由 database/migrations/*.sql 管理声优表结构，跳过自动建表")
+        else:
+            Base.metadata.create_all(bind=engine)
+            logger.info("数据库表初始化完成")
 
         # 初始化声优数据（如果表为空）
         session = get_session()
