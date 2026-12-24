@@ -158,7 +158,10 @@ jobs:
         if: needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch'
         run: python -m pytest -q
 
-      - name: Validate Compose configurations
+      - name: Validate Test Compose configuration
+        run: docker compose --env-file .env.test.example -f docker-compose.yml -f docker-compose.test.yml config --quiet
+
+      - name: Validate Prod Compose configuration
         env:
           COMPOSE_PROJECT_NAME: qqbot-prod-ci
           COMPOSE_PROFILES: qq
@@ -175,9 +178,7 @@ jobs:
           JWT_SECRET: ci-jwt-secret-must-be-at-least-32-bytes
           ONEBOT_ACCESS_TOKEN: ci-production-token
           BOT_QQ: '10000000'
-        run: |
-          docker compose --env-file .env.test.example -f docker-compose.yml -f docker-compose.test.yml config --quiet
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
 
       - name: Package backend bot source
         if: >-
