@@ -5,6 +5,7 @@
 from datetime import datetime, date
 from sqlalchemy import (
     create_engine,
+    event,
     Column,
     Integer,
     BigInteger,
@@ -28,6 +29,13 @@ engine = create_engine(
         "init_command": "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
     },
 )
+
+
+@event.listens_for(engine, "connect")
+def _set_utc_time_zone(dbapi_connection, _connection_record):
+    # 与 admin-api 对齐使用 UTC 会话时区，避免 datetime.utcnow() 写入 TIMESTAMP 时偏移 8 小时。
+    with dbapi_connection.cursor() as cursor:
+        cursor.execute("SET time_zone = '+00:00'")
 
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
