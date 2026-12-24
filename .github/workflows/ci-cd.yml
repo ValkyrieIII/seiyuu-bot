@@ -63,7 +63,7 @@ jobs:
       needs.changes.outputs.frontend == 'true' ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -104,7 +104,7 @@ jobs:
       needs.changes.outputs.admin == 'true' ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -120,7 +120,7 @@ jobs:
         run: |
           go test ./...
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/server ./cmd/server
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/server ./cmd/server
 
       - name: Upload admin binary
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
@@ -138,7 +138,7 @@ jobs:
       needs.changes.outputs.infra == 'true' ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -207,7 +207,7 @@ jobs:
       (needs.test-admin.result == 'success' || needs.test-admin.result == 'skipped') &&
       (needs.test-backend.result == 'success' || needs.test-backend.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment:
       name: production
 
@@ -304,7 +304,18 @@ jobs:
           SERVICES: ${{ steps.targets.outputs.services }}
         run: |
           STAGE_REMOTE="$DEPLOY_PATH/.deploy/$IMAGE_TAG"
-          ssh -p "$DEPLOY_SSH_PORT" -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$STAGE_REMOTE'"
-          scp -P "$DEPLOY_SSH_PORT" -o BatchMode=yes deploy.sh "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/deploy.sh"
-          scp -P "$DEPLOY_SSH_PORT" -o BatchMode=yes -r .stage/. "$DEPLOY_USER@$DEPLOY_HOST:$STAGE_REMOTE/"
-          ssh -p "$DEPLOY_SSH_PORT" -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" "chmod +x '$DEPLOY_PATH/deploy.sh' && bash '$DEPLOY_PATH/deploy.sh' '$IMAGE_TAG' $SERVICES"
+          FRONTEND_CACHE="$DEPLOY_PATH/.deploy-cache/frontend-dist"
+          SSH_CMD="ssh -p $DEPLOY_SSH_PORT -o BatchMode=yes"
+          $SSH_CMD "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$STAGE_REMOTE' '$FRONTEND_CACHE'"
+          rsync -az --timeout=120 -e "$SSH_CMD" deploy.sh "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/deploy.sh"
+          if [[ -d .stage/frontend-dist ]]; then
+            rsync -az --delete --timeout=120 -e "$SSH_CMD" .stage/frontend-dist/ "$DEPLOY_USER@$DEPLOY_HOST:$FRONTEND_CACHE/"
+            $SSH_CMD "$DEPLOY_USER@$DEPLOY_HOST" "rm -rf '$STAGE_REMOTE/frontend-dist' && cp -a '$FRONTEND_CACHE' '$STAGE_REMOTE/frontend-dist'"
+          fi
+          if [[ -d .stage/admin-bin ]]; then
+            rsync -az --timeout=120 -e "$SSH_CMD" .stage/admin-bin/ "$DEPLOY_USER@$DEPLOY_HOST:$STAGE_REMOTE/admin-bin/"
+          fi
+          if [[ -f .stage/bot-src.tar.gz ]]; then
+            rsync -az --timeout=120 -e "$SSH_CMD" .stage/bot-src.tar.gz "$DEPLOY_USER@$DEPLOY_HOST:$STAGE_REMOTE/bot-src.tar.gz"
+          fi
+          $SSH_CMD "$DEPLOY_USER@$DEPLOY_HOST" "chmod +x '$DEPLOY_PATH/deploy.sh' && bash '$DEPLOY_PATH/deploy.sh' '$IMAGE_TAG' $SERVICES"
