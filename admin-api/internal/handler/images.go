@@ -24,20 +24,20 @@ var extensions = map[string]string{"image/webp": "webp", "image/jpeg": "jpg", "i
 
 func (a api) images(c *gin.Context) {
 	var q struct {
-		Actor  int64  `form:"voice_actor_id" binding:"omitempty,gt=0"`
-		Active *bool  `form:"is_active"`
-		Status string `form:"status" binding:"omitempty,oneof=active pending rejected"`
-		Search string `form:"search" binding:"max=255"`
-		Page   int    `form:"page,default=1" binding:"min=1,max=10000000"`
-		Size   int    `form:"page_size,default=30" binding:"min=1,max=200"`
+		Actors []int64 `form:"voice_actor_id" binding:"omitempty,dive,gt=0"`
+		Active *bool   `form:"is_active"`
+		Status string  `form:"status" binding:"omitempty,oneof=active pending rejected"`
+		Search string  `form:"search" binding:"max=255"`
+		Page   int     `form:"page,default=1" binding:"min=1,max=10000000"`
+		Size   int     `form:"page_size,default=30" binding:"min=1,max=200"`
 	}
 	if c.ShouldBindQuery(&q) != nil {
 		fail(c, 400, "invalid filter")
 		return
 	}
 	db := a.query(c).Model(&model.Image{}).Joins("JOIN voice_actors v ON images.voice_actor_id=v.id")
-	if q.Actor > 0 {
-		db = db.Where("images.voice_actor_id=?", q.Actor)
+	if len(q.Actors) > 0 {
+		db = db.Where("images.voice_actor_id IN ?", q.Actors)
 	}
 	if q.Active != nil {
 		db = db.Where("images.is_active=?", *q.Active)

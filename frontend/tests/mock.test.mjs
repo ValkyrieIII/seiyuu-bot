@@ -89,3 +89,14 @@ test('指标分桶与总请求数一致', async () => {
     )
   }
 })
+
+test('图库多选按图片 ID 倒序统一分页，重复声优不重复计数', async () => {
+  await login('admin')
+  const path = 'images?voice_actor_id=1&voice_actor_id=2&voice_actor_id=1&page_size=2'
+  const first = await ok(path)
+  const second = await ok(path + '&page=2')
+  assert.equal(first.total, 14)
+  assert.deepEqual(first.items.map((p) => p.id), [56, 55])
+  assert.deepEqual(second.items.map((p) => p.id), [48, 47])
+  assert.equal((await mock('images?voice_actor_id=1&voice_actor_id=0')).status, 'error')
+})

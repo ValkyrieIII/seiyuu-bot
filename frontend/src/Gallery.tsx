@@ -5,6 +5,8 @@ import {
   useState,
   type CSSProperties,
   type DragEvent,
+  type MouseEvent,
+  useMemo,
 } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
@@ -15,7 +17,6 @@ import {
   Copy,
   ExternalLink,
   ImagePlus,
-  Search,
   Trash2,
   Upload,
   X,
@@ -33,6 +34,8 @@ import {
   useCatalog,
   usePresence,
 } from './ui'
+import { useGallerySelection } from './useGallerySelection'
+import { ActorFilter } from './ActorFilter'
 import { UploadContext } from './Uploads'
 
 type Density = 'compact' | 'cozy' | 'large'
@@ -43,27 +46,26 @@ const DENSITY_HEIGHT: Record<Density, string> = {
   large: '295px',
 }
 
-function cleanParams(entries: Record<string, string>) {
-  const next = new URLSearchParams()
-  for (const [k, v] of Object.entries(entries)) {
-    if (v) next.set(k, v)
-  }
-  return next
-}
-
 export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
   const [params, setParams] = useSearchParams()
-  const { actors, search } = useCatalog()
-  const actor = Number(params.get('actor'))
-  const term = params.get('q') || ''
+  const catalog = useCatalog()
+  const { actors, search } = catalog
+  const legacyTerm = params.get('q')?.trim()
+  const ids = legacyTerm
+    ? search(legacyTerm).map((a) => a.id)
+    : [...new Set(params.getAll('actor').map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))]
+  const actor = ids.length === 1 ? ids[0] : undefined
+  function changeActors(next: number[]) {
+    const filters = new URLSearchParams()
+    for (const id of next) filters.append('actor', String(id))
+    setParams(filters, { replace: true })
+  }
   const [density, setDensity] = useState<Density>(() => {
     const saved = localStorage.getItem('galleryDensity')
     return saved === 'compact' || saved === 'cozy' || saved === 'large'
       ? saved
       : 'cozy'
   })
-  const [selected, select] = useState<number[]>([])
-  const [lastSelected, setLastSelected] = useState<number>()
   const [current, view] = useState<number>()
   const [zoomed, setZoomed] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<number[] | null>(null)
@@ -81,39 +83,31 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
     localStorage.setItem('galleryDensity', density)
   }, [density])
 
-  const matches = term.trim() ? search(term).map((a) => a.id) : [actor]
+  const matches = [...ids].sort((a, b) => a - b)
   const query = useInfiniteQuery({
-    queryKey: ['images', matches],
-    initialPageParam: { index: 0, page: 1 },
-    queryFn: async ({ pageParam: { index, page } }) => {
-      if (!matches.length) return { items: [], next: undefined }
-      let i = index
-      let p = page
-      while (i < matches.length) {
-        const q = new URLSearchParams({ page: String(p), page_size: '60' })
-        if (matches[i]) q.set('voice_actor_id', String(matches[i]))
-        const result = await api.images(q)
-        const items = result.items ?? []
-        const next =
-          p * 60 < result.total
-            ? { index: i, page: p + 1 }
-            : i + 1 < matches.length
-              ? { index: i + 1, page: 1 }
-              : undefined
-        if (items.length || !next) return { items, next }
-        i = next.index
-        p = next.page
-      }
-      return { items: [], next: undefined }
+    queryKey: ['images', matches, Boolean(legacyTerm && !matches.length)],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
+      if (legacyTerm && !matches.length) return { items: [], total: 0 }
+      const q = new URLSearchParams({ page: String(pageParam), page_size: '60' })
+      for (const id of matches) q.append('voice_actor_id', String(id))
+      const result = await api.images(q)
+      return { ...result, items: result.items ?? [] }
     },
-    getNextPageParam: (last) => last.next,
+    getNextPageParam: (last, _, page) =>
+      page * 60 < last.total ? page + 1 : undefined,
   })
 
-  const photos = query.data?.pages.flatMap((p) => p.items) ?? []
+  const photos = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
+  const order = useMemo(() => photos.map((p) => p.id), [photos])
+  const { selected, replace: select, toggle, box, handlers } = useGallerySelection(
+    order, admin && !current && !confirmDelete, params,
+  )
+  const selectedIds = new Set(selected)
   const photoIndex = photos.findIndex((p) => p.id === current)
   const photo = photoIndex >= 0 ? photos[photoIndex] : undefined
   const allSelected =
-    photos.length > 0 && photos.every((p) => selected.includes(p.id))
+    photos.length > 0 && photos.every((p) => selectedIds.has(p.id))
 
   const dropPresence = usePresence(pageDrag, 180)
   const batchPresence = usePresence(admin && selected.length > 0, 200)
@@ -143,8 +137,6 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
   const activeConfirmIds = confirmDelete ?? lastConfirmRef.current
 
   useEffect(() => {
-    select([])
-    setLastSelected(undefined)
     view(undefined)
     setZoomed(false)
   }, [params])
@@ -172,24 +164,6 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
     const index = photos.findIndex((p) => p.id === current)
     if (index < 0) return
     view(photos[(index + step + photos.length) % photos.length].id)
-  }
-
-  function toggleSelect(id: number, shiftKey: boolean) {
-    if (shiftKey && lastSelected !== undefined) {
-      const start = photos.findIndex((p) => p.id === lastSelected)
-      const end = photos.findIndex((p) => p.id === id)
-      if (start >= 0 && end >= 0) {
-        const [lo, hi] = start < end ? [start, end] : [end, start]
-        const rangeIds = photos.slice(lo, hi + 1).map((p) => p.id)
-        select((all) => Array.from(new Set([...all, ...rangeIds])))
-        setLastSelected(id)
-        return
-      }
-    }
-    select((all) =>
-      all.includes(id) ? all.filter((x) => x !== id) : [...all, id],
-    )
-    setLastSelected(id)
   }
 
   function executeDelete(ids: number[]) {
@@ -270,16 +244,6 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [photo, photos, current, confirmDelete, admin])
 
-  // Escape clears multi-selection when no modal or lightbox is open
-  useEffect(() => {
-    if (photo || confirmDelete || !selected.length) return
-    function onEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') select([])
-    }
-    window.addEventListener('keydown', onEsc)
-    return () => window.removeEventListener('keydown', onEsc)
-  }, [photo, confirmDelete, selected.length])
-
   // Full-page drag & drop handlers
   function onDragEnter(e: DragEvent<HTMLDivElement>) {
     if (!e.dataTransfer.types.includes('Files')) return
@@ -312,26 +276,20 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
   return (
     <div
       className="relative"
-      style={{ '--row-height': DENSITY_HEIGHT[density] } as CSSProperties}
+      style={{ '--density-height': DENSITY_HEIGHT[density] } as CSSProperties}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      {/* Top translucent glass toolbar + quick actor filter strip */}
-      <div className="holo-sheet p-3 sm:p-3.5 mb-5 grid gap-3">
-        <div className="relative z-10 flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[180px] max-w-xs">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none" />
-            <input
-              className="w-full pl-8"
-              placeholder="搜索声优或别名"
-              value={term}
-              onChange={(e) =>
-                setParams(cleanParams({ q: e.target.value }), { replace: true })
-              }
-            />
-          </div>
+      <div className="holo-sheet z-10 p-2.5 md:p-3.5 mb-3 md:mb-5">
+        <div className={`relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:flex-wrap ${admin ? "" : "[&>[role=tablist]]:col-span-full"}`}>
+          <ActorFilter
+            catalog={catalog}
+            ids={ids}
+            onChange={changeActors}
+            legacyTerm={legacyTerm}
+          />
 
           <Segmented<Density>
             ariaLabel="图库密度"
@@ -344,13 +302,14 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
             ]}
           />
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="contents md:ml-auto md:flex md:items-center md:gap-2">
             {admin && photos.length > 0 && (
               <button
                 type="button"
-                className="wire-btn"
+                className="wire-btn justify-center max-md:h-9"
+                title="Ctrl+A 全选已加载图片，Ctrl+点击切换，Shift+点击连选，拖动框选，Esc 取消"
                 onClick={() =>
-                  select(allSelected ? [] : photos.map((p) => p.id))
+                  select(allSelected ? [] : order)
                 }
               >
                 {allSelected ? '取消全选' : '全选当前'}
@@ -358,7 +317,7 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
             )}
             <button
               type="button"
-              className="wire-btn-red inline-flex items-center gap-1.5"
+              className="wire-btn-red col-start-2 row-start-1 inline-flex items-center justify-center gap-1.5 max-md:h-9"
               onClick={() => openUpload(actor || undefined)}
             >
               <Upload className="w-3.5 h-3.5" />
@@ -366,39 +325,6 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
             </button>
           </div>
         </div>
-
-        {actors.length > 0 && (
-          <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            <button
-              type="button"
-              className={
-                'inline-flex items-center gap-1.5 py-1 px-[11px] rounded-full text-xs whitespace-nowrap border cursor-pointer ' +
-                (!actor && !term
-                  ? 'bg-[var(--nav-active-bg)] border-[var(--nav-active-border)] text-white font-semibold'
-                  : 'bg-[var(--chip-bg)] border-[var(--chip-border)] text-[var(--chip-fg)] hover:bg-[var(--btn-hover)] hover:text-[var(--btn-hover-fg)]')
-              }
-              onClick={() => setParams(cleanParams({}))}
-            >
-              全部
-            </button>
-            {actors.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                className={
-                  'inline-flex items-center gap-1.5 py-1 px-[11px] rounded-full text-xs whitespace-nowrap border cursor-pointer ' +
-                  (actor === a.id
-                    ? 'bg-[var(--nav-active-bg)] border-[var(--nav-active-border)] text-white font-semibold'
-                    : 'bg-[var(--chip-bg)] border-[var(--chip-border)] text-[var(--chip-fg)] hover:bg-[var(--btn-hover)] hover:text-[var(--btn-hover-fg)]')
-                }
-                onClick={() => setParams(cleanParams({ actor: String(a.id) }))}
-              >
-                <span>{a.name}</span>
-                <span className="opacity-65 tabular-nums">{a.image_count}</span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Gallery Grid */}
@@ -412,15 +338,25 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
           ))}
         </div>
       ) : (
-        <div className="gallery">
+        <div
+          className="gallery relative select-none"
+          {...handlers}
+        >
+          {box && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute z-10 rounded-sm border border-[var(--accent)] bg-[var(--accent)]/20"
+              style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+            />
+          )}
           {photos.map((p) => (
             <Tile
               key={p.id}
               photo={p}
               selectable={admin}
               show={() => view(p.id)}
-              checked={selected.includes(p.id)}
-              toggle={(shiftKey) => toggleSelect(p.id, shiftKey)}
+              checked={selectedIds.has(p.id)}
+              toggle={(event) => toggle(p.id, event)}
             />
           ))}
         </div>
@@ -448,10 +384,10 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
       {/* Floating batch action bar (admin) */}
       {batchPresence.mounted && (
         <div
-          className="holo-red batch fixed left-1/2 bottom-4 md:bottom-[22px] -translate-x-1/2 py-2 px-2.5 md:py-[9px] md:px-3.5 z-[25] whitespace-nowrap flex items-center justify-between gap-1.5 md:gap-3"
+          className="holo-red batch !fixed w-max left-1/2 bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-[22px] -translate-x-1/2 py-2 px-2.5 md:py-[9px] md:px-3.5 z-[25] whitespace-nowrap flex items-center justify-between gap-1.5 md:gap-3"
           data-state={batchPresence.closing ? 'closed' : 'open'}
         >
-          <div className="relative z-10 flex items-center gap-3">
+          <div className="relative z-10 flex items-center gap-2 md:gap-3">
             <b className="text-sm tabular-nums">
               已选{' '}
               {selected.length > 0
@@ -506,7 +442,7 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
         >
           {/* Top bar */}
           <div
-            className="holo-sheet px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0"
+            className="holo-sheet max-md:!p-2 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative z-10 flex items-center gap-3 min-w-0">
@@ -515,7 +451,7 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
                 {activeLb.index + 1} / {activeLb.total}
               </span>
             </div>
-            <div className="relative z-10 flex flex-wrap items-center gap-1.5">
+            <div className="viewer-actions relative z-10 flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 className="wire-btn inline-flex items-center gap-1"
@@ -539,7 +475,7 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
                 onClick={() => void copyUrl(activeLb.photo.url)}
               >
                 <Copy className="w-3.5 h-3.5" />
-                复制链接
+                <span>复制<span className="hidden md:inline">链接</span></span>
               </button>
               <a
                 className="wire-btn inline-flex items-center gap-1 no-underline"
@@ -548,7 +484,7 @@ export function Gallery({ admin }: { editor?: boolean; admin: boolean }) {
                 rel="noreferrer"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                打开原图
+                <span><span className="hidden md:inline">打开</span>原图</span>
               </a>
               {admin && (
                 <button
@@ -719,13 +655,14 @@ function Tile({
   photo: Photo
   selectable: boolean
   checked: boolean
-  toggle: (shiftKey: boolean) => void
+  toggle: (event: MouseEvent) => void
   show: () => void
 }) {
   const [ratio, set] = useState(1)
   const [failed, setFailed] = useState(false)
   return (
     <div
+      data-photo-id={p.id}
       className={
         'tile tile-enter group relative min-w-0 overflow-hidden rounded-[10px] border-[1.25px] border-[var(--pane-border)] bg-[var(--pane-bg)] ' +
         (checked ? 'chosen' : '')
@@ -738,7 +675,10 @@ function Tile({
     >
       <button
         className="absolute inset-0 w-full h-full !p-0 !border-0 object-contain overflow-hidden"
-        onClick={show}
+        onClick={(e) => {
+          if (selectable && (e.ctrlKey || e.metaKey || e.shiftKey)) toggle(e)
+          else show()
+        }}
       >
         {failed ? (
           <div className="absolute inset-0 grid place-items-center p-3 text-center text-[var(--fg-dim)] text-xs bg-white/6">
@@ -746,6 +686,7 @@ function Tile({
           </div>
         ) : (
           <img
+            draggable={false}
             alt={p.voice_actor_name}
             src={p.thumb_url || p.url}
             loading="lazy"
@@ -777,7 +718,7 @@ function Tile({
           }
           onClick={(e) => {
             e.stopPropagation()
-            toggle(e.shiftKey)
+            toggle(e)
           }}
         >
           <Check className="w-3.5 h-3.5 stroke-[3]" />

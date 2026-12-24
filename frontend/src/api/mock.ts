@@ -262,11 +262,13 @@ function dispatch(path: string, method: string, b: Body) {
       }))
     if (resource === 'aliases') return aliases
     if (resource === 'images') {
+      const actorIds = q.getAll('voice_actor_id').map(Number)
+      if (actorIds.some((id) => !Number.isSafeInteger(id) || id <= 0))
+        throw new Error('invalid filter')
       const filtered = photos.filter(
         (p) =>
           (!q.has('status') || p.status === q.get('status')) &&
-          (!q.has('voice_actor_id') ||
-            p.voice_actor_id === Number(q.get('voice_actor_id'))),
+          (!actorIds.length || actorIds.includes(p.voice_actor_id)),
       )
       const size = Number(q.get('page_size')) || 30,
         start = ((Number(q.get('page')) || 1) - 1) * size

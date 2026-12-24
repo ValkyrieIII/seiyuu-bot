@@ -142,13 +142,13 @@ export function Actors({ editor }: { editor: boolean }) {
 
   return (
     <div className="space-y-4">
-      <div className="holo-sheet px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <div className="holo-sheet p-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:px-4 md:py-3 md:flex md:flex-wrap md:justify-between md:gap-3">
+        <div className="contents max-md:[&>[role=tablist]]:col-span-full md:flex md:items-center md:gap-2.5 md:flex-wrap">
           <input
             placeholder="搜索声优或别名…"
             value={term}
             onChange={(e) => setTerm(e.target.value)}
-            className="w-52 text-xs"
+            className={`w-full h-9 md:h-auto md:w-52 text-xs ${editor ? "" : "col-span-full"}`}
           />
           <Segmented<ActorView>
             value={view}
@@ -158,7 +158,7 @@ export function Actors({ editor }: { editor: boolean }) {
           />
         </div>
         {editor && (
-          <button className="wire-btn-red inline-flex items-center gap-1.5" onClick={() => openEdit('new')}>
+          <button className="wire-btn-red col-start-2 row-start-1 max-md:h-9 inline-flex items-center gap-1.5" onClick={() => openEdit('new')}>
             <Plus className="w-3.5 h-3.5" />
             添加声优
           </button>
@@ -207,7 +207,7 @@ export function Actors({ editor }: { editor: boolean }) {
                 return (
                   <div
                     key={a.id}
-                    className="holo-sheet p-4 flex flex-col justify-between gap-3.5 tile-enter"
+                    className="holo-sheet p-3 md:p-4 flex flex-col justify-between gap-2.5 md:gap-3.5 tile-enter"
                     style={{ animationDelay: `${Math.min(idx, 12) * 24}ms` }}
                   >
                   <div className="space-y-3">
@@ -619,8 +619,8 @@ export function AccountPage({
   return (
     <div className="space-y-5">
       {/* Personal Account Card */}
-      <div className="grid lg:grid-cols-[1.1fr_1fr] gap-4">
-        <div className="holo-sheet p-5 flex flex-col justify-between gap-5">
+      <div className="grid lg:grid-cols-[1.1fr_1fr] gap-3 md:gap-4">
+        <div className="holo-sheet p-3.5 md:p-5 flex flex-col justify-between gap-5">
           <div className="flex items-center gap-4">
             <div
               className="w-14 h-14 rounded-2xl shrink-0 grid place-items-center text-xl font-bold text-[#1f1f24] border border-white/60"
@@ -667,7 +667,7 @@ export function AccountPage({
           </div>
         </div>
 
-        <div className="holo-sheet p-5 flex flex-col justify-between gap-4">
+        <div className="holo-sheet p-3.5 md:p-5 flex flex-col justify-between gap-4">
           <div>
             <div
               className="flex items-center gap-2 pb-3 mb-4 text-sm font-semibold"
@@ -708,7 +708,7 @@ export function AccountPage({
       </div>
 
       {/* Background Appearance Controls */}
-      <div className="holo-sheet p-5 space-y-4">
+      <div className="holo-sheet p-3.5 md:p-5 space-y-4">
         <div
           className="flex items-center justify-between gap-3 pb-3"
           style={{ borderBottom: '1px solid var(--hairline, var(--line))' }}

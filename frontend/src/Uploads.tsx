@@ -165,7 +165,7 @@ export function Uploads({ children }: { children: ReactNode }) {
       )}
       {queuePresence.mounted && (
         <div
-          className="queue holo-sheet fixed bottom-4 right-[18px] md:bottom-[18px] w-[min(90vw,340px)] max-h-[36vh] overflow-auto z-[22] !p-3.5"
+          className="queue holo-sheet fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-[18px] md:bottom-[18px] w-[min(90vw,340px)] max-h-[36vh] overflow-auto z-[22] !p-3.5"
           data-state={queuePresence.closing ? 'closed' : 'open'}
         >
           <div className="relative z-10 flex items-center justify-between gap-2">

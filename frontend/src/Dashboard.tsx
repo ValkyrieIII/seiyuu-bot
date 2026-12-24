@@ -378,7 +378,7 @@ export function Dashboard() {
     <div className="space-y-4">
       <div className="grid lg:grid-cols-[1.65fr_1fr] gap-4">
         {/* Top-left Hologram Sheet: KPIs + Smooth Curve + Waveform */}
-        <div className="holo-sheet p-5 flex flex-col justify-between gap-4 min-w-0">
+        <div className="holo-sheet p-3.5 md:p-5 flex flex-col justify-between gap-3 md:gap-4 min-w-0">
           {metrics.isPending && !m ? (
             <>
               <div
@@ -471,7 +471,7 @@ export function Dashboard() {
               >
                 <svg
                   viewBox="0 0 420 20"
-                  className="flex-1 h-4 opacity-75 min-w-0"
+                  className="flex-1 h-4 opacity-75 min-w-0 max-sm:hidden"
                   preserveAspectRatio="none"
                 >
                   <path
@@ -482,7 +482,7 @@ export function Dashboard() {
                     vectorEffect="non-scaling-stroke"
                   />
                 </svg>
-                <span className="font-mono text-[11px] opacity-70 shrink-0">
+                <span className="font-mono text-[11px] opacity-70 max-sm:mx-auto">
                   P50 {latency?.p50 ?? '—'}ms · P95 {latency?.p95 ?? '—'}ms · P99{' '}
                   {latency?.p99 ?? '—'}ms
                 </span>
@@ -496,7 +496,7 @@ export function Dashboard() {
         </div>
 
         {/* Top-right Coral-Red DAW Console Sheet */}
-        <div className="holo-red p-5 flex flex-col justify-between gap-4 min-w-0">
+        <div className="holo-red p-3.5 md:p-5 flex flex-col justify-between gap-3 md:gap-4 min-w-0">
           <div>
             <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-white/25">
               <span className="text-xs font-semibold">节点控制台</span>
@@ -624,7 +624,7 @@ export function Dashboard() {
       </div>
 
       {/* Bottom Divided Hologram Window: Top Actors + Recent Requests */}
-      <div className="holo-sheet p-5 grid md:grid-cols-[1fr_1.4fr] gap-6 min-w-0">
+      <div className="holo-sheet p-3.5 md:p-5 grid md:grid-cols-[1fr_1.4fr] gap-4 md:gap-6 min-w-0">
         <div className="min-w-0">
           <div
             className="text-xs font-semibold pb-2.5 mb-2 opacity-90"
@@ -705,7 +705,7 @@ export function Dashboard() {
                 return (
                   <div
                     key={l.id}
-                    className="grid grid-cols-[72px_1fr_72px_58px] gap-2 items-center py-1.5 px-2 rounded transition-colors min-w-[340px]"
+                    className="grid grid-cols-[1fr_auto] sm:grid-cols-[72px_1fr_72px_58px] gap-x-2 gap-y-1 items-center py-1.5 px-2 rounded transition-colors sm:min-w-[340px]"
                     style={{ background: 'var(--panel-tint)' }}
                   >
                     <span className="opacity-65">
@@ -713,10 +713,11 @@ export function Dashboard() {
                         hour12: false,
                       })}
                     </span>
-                    <span className="truncate font-sans" title={String(l.user_id)}>
+                    <span className="truncate font-sans max-sm:row-start-1" title={String(l.user_id)}>
                       {l.command}
                     </span>
                     <span
+                      className="max-sm:col-start-2 max-sm:row-start-1 max-sm:text-right"
                       style={{ color: ok ? 'var(--ok)' : 'var(--pending)' }}
                     >
                       {l.status}

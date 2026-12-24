@@ -333,7 +333,7 @@ export function Modal({
         ref={ref}
         className={
           (tone === 'red' ? 'holo-red' : 'holo-sheet') +
-          ' modal max-h-[90dvh] overflow-auto !p-5 ' +
+          ' modal max-h-[90dvh] overflow-auto !p-3.5 md:!p-5 ' +
           (wide ? 'w-[min(94vw,1080px)]' : 'w-[min(92vw,440px)]')
         }
       >

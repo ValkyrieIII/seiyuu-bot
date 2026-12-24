@@ -588,6 +588,9 @@ function Shell({
   const admin = user.role === 'admin',
     editor = user.role !== 'contributor'
   const links = pages
+  useEffect(() => {
+    if (window.matchMedia('(width < 48rem)').matches) window.scrollTo(0, 0)
+  }, [location.pathname])
   const close = () => set('')
   const palette = () => set('commands')
   useEffect(() => {
@@ -623,7 +626,7 @@ function Shell({
   return (
     <Uploads>
       <div className="min-h-dvh flex flex-col">
-        <header className="sticky top-0 z-20 w-full max-w-[1280px] mx-auto px-3 pt-2.5 md:px-5 md:pt-3.5">
+        <header className="md:sticky top-0 z-20 w-full max-w-[1280px] mx-auto px-3 pt-2.5 md:px-5 md:pt-3.5">
           <div className="holo-sheet !py-2 !px-2.5 md:!px-3.5 flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2.5">
             <div className="flex items-center gap-4 min-w-0 flex-wrap">
               <Link
@@ -633,7 +636,7 @@ function Shell({
                 {brandLogo}
                 <span>Seiyuu∞Bot</span>
               </Link>
-              <nav className="flex items-center gap-1" aria-label="主导航">
+              <nav className="hidden md:flex items-center gap-1" aria-label="主导航">
                 {links.map(({ path, label }) => (
                   <NavLink
                     key={path}
@@ -654,11 +657,13 @@ function Shell({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="wire-btn font-mono text-[11px] hidden sm:inline-flex"
+                className="wire-btn font-mono text-[11px] max-md:size-9 max-md:justify-center"
+                aria-label="快速查找"
                 onClick={palette}
                 title="快速查找 (Ctrl+K)"
               >
-                ⌘K
+                <Search className="md:hidden" />
+                <span className="hidden md:inline">⌘K</span>
               </button>
               <ThemePill light={light} toggle={toggle} />
               <NavLink
@@ -681,7 +686,7 @@ function Shell({
               </NavLink>
               <button
                 type="button"
-                className="py-[5px] px-[7px] border-[var(--hairline)] bg-[var(--icon-btn-bg)] hover:bg-[var(--icon-btn-hover)] text-[var(--fg-soft)] hover:text-[var(--btn-hover-fg)]"
+                className="hidden md:flex py-[5px] px-[7px] border-[var(--hairline)] bg-[var(--icon-btn-bg)] hover:bg-[var(--icon-btn-hover)] text-[var(--fg-soft)] hover:text-[var(--btn-hover-fg)]"
                 title="退出登录"
                 aria-label="退出登录"
                 onClick={() => save(api.logout, expire, [])}
@@ -691,7 +696,7 @@ function Shell({
             </div>
           </div>
         </header>
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-3 pt-3.5 pb-[92px] md:px-5 md:pt-[18px] md:pb-24">
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-3 pt-2.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-5 md:pt-[18px] md:pb-24">
           <div key={location.pathname} className="page-enter">
             <Routes>
               <Route path="/" element={<Dashboard />} />
@@ -709,6 +714,24 @@ function Shell({
             </Routes>
           </div>
         </main>
+        <nav
+          aria-label="主导航"
+          className="holo-sheet !fixed z-20 inset-x-3 bottom-[calc(.625rem+env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 !p-1.5 !bg-[var(--menu-bg)] shadow-lg md:hidden"
+        >
+          {[...pages, { path: '/account', label: '我的', Icon: UserCircle2 }].map(
+            ({ path, label, Icon }) => (
+              <NavLink
+                key={path}
+                to={path}
+                end
+                className="flex-col justify-center gap-0.5 h-12 p-0 text-xs text-[var(--fg-soft)] bg-transparent border-transparent no-underline aria-[current=page]:bg-[var(--nav-active-bg)] aria-[current=page]:border-[var(--nav-active-border)] aria-[current=page]:text-white"
+              >
+                <Icon className="size-5" />
+                {label}
+              </NavLink>
+            ),
+          )}
+        </nav>
         <CommandPalette
           open={dialog === 'commands'}
           actions={actions}

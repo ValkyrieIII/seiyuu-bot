@@ -269,3 +269,25 @@ func TestObservability(t *testing.T) {
 	s.o.down = true
 	s.call("admin", "GET", "/readiness", nil, 503)
 }
+
+func TestImageActorUnion(t *testing.T) {
+	s := setup(t)
+	for _, name := range []string{"Second", "Third"} {
+		s.call("admin", "POST", "/voice-actors", body{"name": name}, 200)
+	}
+	for i, actor := range []int64{1, 2, 3, 1} {
+		img := model.Image{VoiceActorID: actor, Filename: fmt.Sprint(i), Status: "active"}
+		if err := s.db.Create(&img).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	const path = "/images?voice_actor_id=1&voice_actor_id=2&voice_actor_id=1&status=active&page_size=1"
+	for i, want := range []float64{4, 2, 1} {
+		page := s.call("admin", "GET", fmt.Sprintf("%s&page=%d", path, i+1), nil, 200).(body)
+		items := page["items"].([]any)
+		if page["total"] != float64(3) || len(items) != 1 || items[0].(body)["id"] != want {
+			t.Fatalf("unexpected page: %v", page)
+		}
+	}
+	s.call("admin", "GET", "/images?voice_actor_id=1&voice_actor_id=0", nil, 400)
+}
