@@ -1,99 +1,157 @@
 #!/usr/bin/env bash
 # ============================================================
-# qqbot 生产部署脚本（由 GitHub Actions 通过 SSH 调用）
-# 用法: bash deploy.sh sha-<commit>
-# 只更新 nonebot / frontend，绝不触碰 napcat / mysql
-# 失败时回滚到部署前的镜像 tag
+# qqbot V2 轻量部署脚本（路线 B：按服务直传产物，无需镜像仓库）
+# 用法: bash deploy.sh <tag> <service...>
+# 支持服务: frontend | admin | nonebot
+# - frontend: 原位更新 ./live/frontend-dist（保留目录 inode，Caddy 零重启）
+# - admin:    原子替换 ./live/admin-bin/server 并 restart qqbot-admin-1
+# - nonebot:  原位更新 ./live/bot（保留目录 inode）并 restart qqbot-nonebot-1
+# 任一服务健康检查失败时自动回滚到 .prev 并重启
 # ============================================================
 set -euo pipefail
 
-TAG="${1:?用法: deploy.sh sha-<commit>}"
-DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$DEPLOY_DIR"
-
-TCR_REGISTRY="crpi-ioxf08nbxutvou03.cn-guangzhou.personal.cr.aliyuncs.com"
-TCR_NAMESPACE="qqbot_01093724"
-TCR_REPOSITORY="seiyuu-bot"
-
-COMPOSE_BASE="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
-
-# ---------- 读取当前 .env.prod 中的镜像（用于回滚） ----------
-OLD_NONEBOT_IMAGE="$(grep -E '^NONEBOT_IMAGE=' .env.prod | tail -1 | cut -d= -f2- || true)"
-OLD_FRONTEND_IMAGE="$(grep -E '^FRONTEND_IMAGE=' .env.prod | tail -1 | cut -d= -f2- || true)"
-echo "==> 当前 NONEBOT_IMAGE: ${OLD_NONEBOT_IMAGE:-<未设置>}"
-echo "==> 当前 FRONTEND_IMAGE: ${OLD_FRONTEND_IMAGE:-<未设置>}"
-
-NEW_NONEBOT_IMAGE="${TCR_REGISTRY}/${TCR_NAMESPACE}/${TCR_REPOSITORY}-nonebot:${TAG}"
-NEW_FRONTEND_IMAGE="${TCR_REGISTRY}/${TCR_NAMESPACE}/${TCR_REPOSITORY}-frontend:${TAG}"
-
-# ---------- 设置目标镜像（shell 环境变量优先级高于 .env.prod） ----------
-export NONEBOT_IMAGE="${NEW_NONEBOT_IMAGE}"
-export FRONTEND_IMAGE="${NEW_FRONTEND_IMAGE}"
-
-echo "==> 目标 NONEBOT_IMAGE: ${NONEBOT_IMAGE}"
-echo "==> 目标 FRONTEND_IMAGE: ${FRONTEND_IMAGE}"
-
-rollback() {
-    local reason="$1"
-    echo "❌ 部署失败: ${reason}" >&2
-    if [[ -n "${OLD_NONEBOT_IMAGE}" && -n "${OLD_FRONTEND_IMAGE}" ]]; then
-        echo "==> 回滚到旧镜像"
-        export NONEBOT_IMAGE="${OLD_NONEBOT_IMAGE}"
-        export FRONTEND_IMAGE="${OLD_FRONTEND_IMAGE}"
-        eval "${COMPOSE_BASE} up -d --no-build --no-deps nonebot frontend" || echo "⚠️ 回滚失败，请人工介入" >&2
-    else
-        echo "⚠️ 无旧镜像可回滚，请人工介入" >&2
-    fi
+TAG="${1:?用法: deploy.sh <tag> <frontend|admin|nonebot...>}"
+shift
+if [[ "$#" -eq 0 ]]; then
+    echo "至少指定一个服务: frontend | admin | nonebot" >&2
     exit 1
+fi
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STAGE_DIR="${DEPLOY_DIR}/.deploy/${TAG}"
+LIVE_DIR="${DEPLOY_DIR}/live"
+
+mkdir -p "${LIVE_DIR}"
+
+check_container_healthy() {
+    local container="$1"
+    local max_tries="${2:-18}"
+    local status="unknown"
+    for i in $(seq 1 "${max_tries}"); do
+        sleep 3
+        status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${container}" 2>/dev/null || echo down)"
+        echo "    [${i}] ${container}: ${status}"
+        if [[ "${status}" == "healthy" ]]; then
+            return 0
+        fi
+        if [[ "${status}" == "running" ]]; then
+            if ! docker inspect --format '{{if .State.Health}}yes{{end}}' "${container}" 2>/dev/null | grep -q yes; then
+                return 0
+            fi
+        fi
+        if [[ "${status}" == "down" || "${status}" == "exited" || "${status}" == "unhealthy" ]]; then
+            return 1
+        fi
+    done
+    return 1
 }
 
-# ---------- 拉取镜像 ----------
-echo "==> 拉取镜像 ${TAG}"
-if ! eval "${COMPOSE_BASE} pull nonebot frontend"; then
-    rollback "镜像拉取失败 ${TAG}"
-fi
-
-# ---------- 更新容器 ----------
-echo "==> 更新 nonebot / frontend 容器"
-if ! eval "${COMPOSE_BASE} up -d --no-build --no-deps nonebot frontend"; then
-    rollback "容器更新失败"
-fi
-
-# ---------- 健康检查 ----------
-echo "==> 等待容器健康（最多 90s）"
-HEALTHY=0
-for i in $(seq 1 18); do
-    sleep 5
-    NB_STATUS="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' qqbot-nonebot-1 2>/dev/null || echo down)"
-    echo "    [${i}] nonebot: ${NB_STATUS}"
-    if [[ "${NB_STATUS}" == "healthy" ]]; then
-        HEALTHY=1
-        break
+# 原位同步目录内容，保持目标目录自身 inode 不变（Docker bind-mount 无需 recreate）
+sync_dir_inplace() {
+    local src="$1"
+    local dst="$2"
+    mkdir -p "${dst}"
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a --delete "${src}/" "${dst}/"
+    else
+        find "${dst}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+        cp -a "${src}/." "${dst}/"
     fi
-    if [[ "${NB_STATUS}" == "down" || "${NB_STATUS}" == "unhealthy" ]]; then
-        break
+}
+
+backup_dir() {
+    local dst="$1"
+    local prev="${dst}.prev"
+    rm -rf "${prev}"
+    if [[ -d "${dst}" ]]; then
+        mkdir -p "${prev}"
+        cp -a "${dst}/." "${prev}/"
     fi
+}
+
+deploy_frontend() {
+    local src="${STAGE_DIR}/frontend-dist"
+    local dst="${LIVE_DIR}/frontend-dist"
+    [[ -d "${src}" ]] || { echo "❌ 缺少产物目录: ${src}" >&2; exit 1; }
+    echo "==> 部署 frontend (${TAG})"
+    backup_dir "${dst}"
+    sync_dir_inplace "${src}" "${dst}"
+    if docker inspect qqbot-frontend-1 --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null | grep -qx '/srv'; then
+        echo "✅ frontend 静态资源已原位热切换（零容器重启）"
+    else
+        echo "⚠️  当前 qqbot-frontend-1 未挂载 /srv -> ${dst}，请启用 docker-compose.live.yml 后执行 up -d --no-deps frontend"
+    fi
+}
+
+deploy_admin() {
+    local src="${STAGE_DIR}/admin-bin/server"
+    local dst_dir="${LIVE_DIR}/admin-bin"
+    local dst="${dst_dir}/server"
+    [[ -f "${src}" ]] || { echo "❌ 缺少产物文件: ${src}" >&2; exit 1; }
+    echo "==> 部署 admin (${TAG})"
+    mkdir -p "${dst_dir}"
+    chmod +x "${src}"
+    if [[ -f "${dst}" ]]; then
+        cp -f "${dst}" "${dst}.prev"
+    fi
+    mv -f "${src}" "${dst}"
+
+    if docker inspect qqbot-admin-1 --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null | grep -qx '/opt/admin'; then
+        docker restart qqbot-admin-1 >/dev/null
+        if ! check_container_healthy qqbot-admin-1 15; then
+            echo "❌ admin 健康检查失败，正在回滚" >&2
+            if [[ -f "${dst}.prev" ]]; then
+                mv -f "${dst}.prev" "${dst}"
+                docker restart qqbot-admin-1 >/dev/null || true
+            fi
+            exit 1
+        fi
+        echo "✅ admin 部署成功"
+    else
+        echo "⚠️  当前 qqbot-admin-1 未挂载 /opt/admin -> ${dst_dir}，请启用 docker-compose.live.yml 后执行 up -d --no-deps admin"
+    fi
+}
+
+deploy_nonebot() {
+    local archive="${STAGE_DIR}/bot-src.tar.gz"
+    local unpack="${STAGE_DIR}/bot-unpack"
+    local dst="${LIVE_DIR}/bot"
+    [[ -f "${archive}" ]] || { echo "❌ 缺少产物包: ${archive}" >&2; exit 1; }
+    echo "==> 部署 nonebot (${TAG})"
+    rm -rf "${unpack}"
+    mkdir -p "${unpack}"
+    tar -xzf "${archive}" -C "${unpack}"
+    [[ -d "${unpack}/bot" ]] || { echo "❌ 压缩包内缺少 bot/ 目录" >&2; exit 1; }
+    backup_dir "${dst}"
+    sync_dir_inplace "${unpack}/bot" "${dst}"
+
+    if docker inspect qqbot-nonebot-1 --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null | grep -qx '/app/bot'; then
+        docker restart qqbot-nonebot-1 >/dev/null
+        if ! check_container_healthy qqbot-nonebot-1 20; then
+            echo "❌ nonebot 健康检查失败，正在回滚" >&2
+            if [[ -d "${dst}.prev" ]]; then
+                sync_dir_inplace "${dst}.prev" "${dst}"
+                docker restart qqbot-nonebot-1 >/dev/null || true
+            fi
+            exit 1
+        fi
+        echo "✅ nonebot 部署成功"
+    else
+        echo "⚠️  当前 qqbot-nonebot-1 未挂载 /app/bot -> ${dst}，请启用 docker-compose.live.yml 后执行 up -d --no-deps nonebot"
+    fi
+}
+
+for svc in "$@"; do
+    case "${svc}" in
+        frontend) deploy_frontend ;;
+        admin)    deploy_admin ;;
+        nonebot)  deploy_nonebot ;;
+        *)
+            echo "❌ 未知服务: ${svc}（仅支持 frontend | admin | nonebot）" >&2
+            exit 1
+            ;;
+    esac
 done
 
-if [[ "${HEALTHY}" != "1" ]]; then
-    rollback "nonebot 未通过健康检查（状态: ${NB_STATUS}）"
-fi
-
-# ---------- 业务就绪检查 ----------
-echo "==> 检查 /health"
-if ! curl -fsS -m 10 http://127.0.0.1:5173/health >/dev/null 2>&1; then
-    rollback "/health 不可用"
-fi
-
-echo "==> 检查 readiness（数据库 + OneBot 连接）"
-if ! curl -fsS -m 15 http://127.0.0.1:5173/admin/api/readiness >/dev/null 2>&1; then
-    rollback "readiness 检查失败（可能是 OneBot 重连中，若 30 秒内恢复可忽略）"
-fi
-
-# ---------- 记录已部署版本 ----------
-echo "==> 更新 .env.prod 中镜像引用（部署完成）"
-sed -i "s|^NONEBOT_IMAGE=.*|NONEBOT_IMAGE=${NEW_NONEBOT_IMAGE}|" .env.prod
-sed -i "s|^FRONTEND_IMAGE=.*|FRONTEND_IMAGE=${NEW_FRONTEND_IMAGE}|" .env.prod
-grep -E '^(NONEBOT_IMAGE|FRONTEND_IMAGE)=' .env.prod || true
-
-echo "✅ 部署完成: ${TAG}"
+rm -rf "${STAGE_DIR}"
+echo "🎉 全部目标服务处理完成: $*"
