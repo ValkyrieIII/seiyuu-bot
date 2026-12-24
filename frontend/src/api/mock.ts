@@ -280,7 +280,7 @@ function dispatch(path: string, method: string, b: Body) {
   }
   if (route === 'images/presign' || route === 'images/confirm') {
     const actor = requireValue(actors.find((a) => a.id === b.voice_actor_id))
-    check(!photos.some((p) => p.file_hash === b.file_hash), '图片已存在')
+    check(!photos.some((p) => p.file_hash === b.file_hash), 'duplicate')
     const prefix = me.id + '-' + actor.id + '-'
     if (key === 'presign') {
       const storage_key = prefix + ++sequence + '.webp'

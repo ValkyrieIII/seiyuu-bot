@@ -1,3 +1,4 @@
+import { DuplicateImage, storageError, type UploadStage } from '../lib/uploadFeedback'
 import type {
   User,
   Actor,
@@ -72,9 +73,21 @@ async function request<T>(
       throw Error(`服务暂时不可用 (${response.status})`)
     }
   }
-  if (result.status === 'error') throw Error(translateError(result.detail))
+  if (result.status === 'error') {
+    if (result.detail === 'duplicate' && (path === 'images/presign' || path === 'images/confirm'))
+      throw new DuplicateImage()
+    throw Error(translateError(result.detail))
+  }
   return result.data
 }
+
+async function putImage(url: string, headers: HeadersInit | undefined, body: Blob, signal: AbortSignal) {
+  signal.throwIfAborted()
+  if (demo) return (await import('./mock')).put(url, body)
+  const response = await fetch(url, { method: 'PUT', headers, body, signal })
+  if (!response.ok) throw storageError(response.status)
+}
+
 export const api = {
   me: () => request<User>('auth/me'),
   login: (username: string, password: string) =>
@@ -125,50 +138,28 @@ export const api = {
     voice_actor_id: number,
     blob: Blob,
     file_hash: string,
-    progress: (n: number) => void,
+    progress: (n: number, stage: UploadStage) => void,
     signal: AbortSignal,
     thumb?: Blob,
   ) {
     const meta = { voice_actor_id, file_hash }
     signal.throwIfAborted()
+    progress(25, 'presign')
     const signed = await request<Signature>('images/presign', 'POST', {
       ...meta,
       size_bytes: blob.size,
       content_type: blob.type,
       ...(thumb ? { thumb_size_bytes: thumb.size, with_thumb: true } : {}),
     })
-    progress(40)
-    if (demo) await (await import('./mock')).put(signed.upload_url, blob)
-    else if (
-      !(
-        await fetch(signed.upload_url, {
-          method: 'PUT',
-          headers: signed.headers,
-          body: blob,
-          signal,
-        })
-      ).ok
-    )
-      throw Error('对象上传失败')
+    progress(40, 'original')
+    await putImage(signed.upload_url, signed.headers, blob, signal)
     let thumb_key: string | undefined
     if (thumb && signed.thumb_upload_url && signed.thumb_key) {
-      progress(65)
-      signal.throwIfAborted()
-      if (demo) await (await import('./mock')).put(signed.thumb_upload_url, thumb)
-      else if (
-        !(
-          await fetch(signed.thumb_upload_url, {
-            method: 'PUT',
-            headers: signed.thumb_headers,
-            body: thumb,
-            signal,
-          })
-        ).ok
-      )
-        throw Error('缩略图上传失败')
+      progress(65, 'thumbnail')
+      await putImage(signed.thumb_upload_url, signed.thumb_headers, thumb, signal)
       thumb_key = signed.thumb_key
     }
-    progress(85)
+    progress(85, 'confirm')
     signal.throwIfAborted()
     await request('images/confirm', 'POST', {
       ...meta,

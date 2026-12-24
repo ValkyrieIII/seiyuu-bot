@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
   ImagePlus,
+  SkipForward,
   Loader2,
   X,
 } from 'lucide-react'
@@ -27,6 +28,7 @@ import {
   useCatalog,
   usePresence,
 } from './ui'
+import { uploadIssue, uploadStages, type UploadStage } from './lib/uploadFeedback'
 import { processImage } from './lib/imageProcessor'
 
 export type UploadContextValue = {
@@ -47,7 +49,13 @@ function formatSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-type Job = { id: number; name: string; percent: number; error?: string }
+type Job = {
+  id: number
+  name: string
+  percent: number
+  stage?: UploadStage
+  issue?: ReturnType<typeof uploadIssue>
+}
 
 type UploadModalState = {
   open: boolean
@@ -80,9 +88,11 @@ export function Uploads({ children }: { children: ReactNode }) {
     for (const file of files) {
       const id = ++sequence.current
       set((all) => [...all, { id, name: file.name, percent: 0 }])
-      function update(percent: number, error?: string) {
+      let stage: UploadStage = 'process'
+      function update(percent: number, next: UploadStage) {
+        stage = next
         set((all) =>
-          all.map((j) => (j.id === id ? { ...j, percent, error } : j)),
+          all.map((j) => (j.id === id ? { ...j, percent, stage: next } : j)),
         )
       }
       queue.current = queue.current.then(async () => {
@@ -91,15 +101,16 @@ export function Uploads({ children }: { children: ReactNode }) {
           return
         }
         try {
-          update(10)
+          update(10, 'process')
           const { blob, hash, thumb } = await processImage(file)
           await api.upload(actor, blob, hash, update, signal, thumb)
-          update(100)
+          update(100, 'confirm')
           succeeded.current++
         } catch (e) {
           if (signal.aborted || (e instanceof Error && e.name === 'AbortError'))
             return
-          update(0, (e as Error).message)
+          const issue = uploadIssue(stage, e)
+          set((all) => all.map((j) => (j.id === id ? { ...j, issue } : j)))
         } finally {
           pending.current = Math.max(0, pending.current - 1)
           if (pending.current === 0 && succeeded.current > 0) {
@@ -126,26 +137,14 @@ export function Uploads({ children }: { children: ReactNode }) {
     [enqueue, openUpload],
   )
 
-  const doneCount = jobs.filter((j) => j.percent === 100 && !j.error).length
-  const failedCount = jobs.filter((j) => Boolean(j.error)).length
-
   const uploadPresence = usePresence(modal.open, 220)
   const queuePresence = usePresence(jobs.length > 0, 200)
   const lastJobsRef = useRef<Job[]>([])
-  const lastCountsRef = useRef({ done: 0, total: 0, failed: 0 })
-  if (jobs.length > 0) {
-    lastJobsRef.current = jobs
-    lastCountsRef.current = {
-      done: doneCount,
-      total: jobs.length,
-      failed: failedCount,
-    }
-  }
+  if (jobs.length > 0) lastJobsRef.current = jobs
   const displayJobs = jobs.length > 0 ? jobs : lastJobsRef.current
-  const displayCounts =
-    jobs.length > 0
-      ? { done: doneCount, total: jobs.length, failed: failedCount }
-      : lastCountsRef.current
+  const skipped = displayJobs.filter((j) => j.issue?.skipped).length
+  const failed = displayJobs.filter((j) => j.issue && !j.issue.skipped).length
+  const finished = displayJobs.filter((j) => j.percent === 100 || j.issue).length
 
   return (
     <UploadContext.Provider value={ctx}>
@@ -180,18 +179,21 @@ export function Uploads({ children }: { children: ReactNode }) {
               ) : (
                 <ChevronDown className="w-4 h-4 shrink-0" />
               )}
-              <span className="truncate text-xs">
-                上传队列 · {displayCounts.done}/{displayCounts.total}
-                {displayCounts.failed > 0
-                  ? ` · ${displayCounts.failed} 失败`
-                  : ''}
+              <span className="flex flex-wrap gap-x-2 gap-y-1 text-xs" aria-live="polite">
+                <span>上传队列 · {finished}/{displayJobs.length}</span>
+                {(skipped > 0 || failed > 0) && (
+                  <span className="flex gap-2 font-normal">
+                    {skipped > 0 && <span>跳过 {skipped}</span>}
+                    {failed > 0 && <span className="text-[var(--danger)]">失败 {failed}</span>}
+                  </span>
+                )}
               </span>
             </button>
             <button
               type="button"
               className="wire-btn shrink-0 text-[11px] py-1 px-2"
               onClick={() =>
-                set((all) => all.filter((j) => !j.error && j.percent < 100))
+                set((all) => all.filter((j) => !j.issue && j.percent < 100))
               }
             >
               清除已结束
@@ -204,14 +206,20 @@ export function Uploads({ children }: { children: ReactNode }) {
             <div className="min-h-0 overflow-hidden">
               <div className="mt-3 grid gap-2.5 max-h-60 overflow-y-auto no-scrollbar">
                 {displayJobs.map((j) => {
-                  const isDone = j.percent === 100 && !j.error
-                  const isError = Boolean(j.error)
-                  const tone = isError ? 'danger' : isDone ? 'ok' : 'accent'
+                  const isDone = j.percent === 100
+                  const issue = j.issue
+                  const status = isDone
+                    ? '已上传'
+                    : j.stage
+                      ? `${uploadStages[j.stage]} ${j.percent}%`
+                      : '等待中'
                   return (
-                    <div key={j.id} className="grid gap-1">
+                    <div key={j.id} className="grid min-w-0 gap-1">
                       <div className="flex items-center gap-1.5 text-xs min-w-0">
-                        {isError ? (
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-300" />
+                        {issue?.skipped ? (
+                          <SkipForward className="size-3.5 text-[var(--fg-soft)]" />
+                        ) : issue ? (
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[var(--danger)]" />
                         ) : isDone ? (
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-300" />
                         ) : (
@@ -220,16 +228,17 @@ export function Uploads({ children }: { children: ReactNode }) {
                         <span className="truncate flex-1" title={j.name}>
                           {j.name}
                         </span>
-                        <span
-                          className={
-                            'shrink-0 tabular-nums ' +
-                            (isError ? 'text-rose-200' : 'opacity-75')
-                          }
-                        >
-                          {j.error || `${j.percent}%`}
+                        <span className={`shrink-0 tabular-nums ${issue && !issue.skipped ? 'text-[var(--danger)]' : 'opacity-85'}`}>
+                          {issue?.label ?? status}
                         </span>
                       </div>
-                      <ProgressBar value={j.percent} max={100} tone={tone} />
+                      {issue ? (
+                        <p className="pl-5 text-xs leading-relaxed break-words text-[var(--fg-soft)]" role="status">
+                          {issue.message}
+                        </p>
+                      ) : (
+                        <ProgressBar value={j.percent} max={100} tone={isDone ? 'ok' : 'accent'} />
+                      )}
                     </div>
                   )
                 })}
