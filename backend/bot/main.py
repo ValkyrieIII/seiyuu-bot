@@ -86,7 +86,6 @@ logger.info("机器人接入方式: {}", settings.bot_platform)
 
 import nonebot
 
-from bot.admin import register_admin_routes
 from bot.health import register_health_route
 from bot.observability import register_observability_hooks
 
@@ -113,7 +112,6 @@ def main():
         driver.register_adapter(Adapter)
 
         nonebot.load_plugins("bot/plugins")
-        register_admin_routes(driver)
 
         logger.info("所有插件加载完成")
         nonebot.run()

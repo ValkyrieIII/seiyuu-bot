@@ -1,5 +1,5 @@
 ARG NODE_IMAGE=node:22-alpine
-ARG NGINX_IMAGE=nginx:1.27-alpine
+ARG CADDY_IMAGE=caddy:2-alpine
 FROM ${NODE_IMAGE} AS deps
 
 WORKDIR /app
@@ -21,13 +21,15 @@ CMD ["pnpm", "build"]
 
 FROM deps AS build
 
+ARG VITE_USE_MOCK=false
+ENV VITE_USE_MOCK=${VITE_USE_MOCK}
 COPY . .
 RUN pnpm build
 
-FROM ${NGINX_IMAGE} AS runtime
+FROM ${CADDY_IMAGE} AS runtime
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv
+EXPOSE 80 443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1
+    CMD wget -qO- http://127.0.0.1:2019/config/ >/dev/null || exit 1

@@ -41,6 +41,13 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FOLDER: /app/logs
       IMAGE_FOLDER: /app/images
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      R2_REGION: ${R2_REGION:-auto}
       NONEBOT_ADAPTER_ONEBOT_WS_REVERSE_SERVERS: '["0.0.0.0:8080"]'
       NONEBOT_ADAPTER_ONEBOT_ACCESS_TOKEN: ${ONEBOT_ACCESS_TOKEN:-}
       ONEBOT_ACCESS_TOKEN: ${ONEBOT_ACCESS_TOKEN:-}
@@ -71,14 +78,61 @@ services:
       - qqbot_network
     init: true
 
+  admin:
+    build:
+      context: ./admin-api
+    environment:
+      PORT: 8000
+      APP_ENV: ${APP_ENV:-development}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:?DB_NAME is required}
+      DB_USER: ${DB_USER:?DB_USER is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_TTL_HOURS: ${JWT_TTL_HOURS:-24}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      BOT_INTERNAL_URL: ${BOT_INTERNAL_URL:-http://nonebot:8080}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      R2_REGION: ${R2_REGION:-auto}
+    expose:
+      - "8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - qqbot_network
+    init: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       target: runtime
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     expose:
       - "80"
+      - "443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
+      admin:
+        condition: service_healthy
       nonebot:
         condition: service_healthy
     networks:
@@ -103,6 +157,8 @@ services:
 
 volumes:
   mysql_data:
+  caddy_data:
+  caddy_config:
 
 networks:
   qqbot_network:

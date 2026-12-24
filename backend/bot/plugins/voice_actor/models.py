@@ -5,6 +5,7 @@
 from datetime import datetime
 from sqlalchemy import (
     create_engine,
+    event,
     Column,
     Integer,
     String,
@@ -32,6 +33,13 @@ engine = create_engine(
         "init_command": "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
     },
 )
+
+
+@event.listens_for(engine, "connect")
+def _set_utc_time_zone(dbapi_connection, _connection_record):
+    # 与 admin-api 对齐使用 UTC 会话时区，避免 datetime.utcnow() 写入 TIMESTAMP 时偏移 8 小时。
+    with dbapi_connection.cursor() as cursor:
+        cursor.execute("SET time_zone = '+00:00'")
 
 # 创建会话工厂
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
@@ -76,8 +84,12 @@ class Image(Base):
     )
     filename = Column(String(255), unique=True, nullable=False)
     file_path = Column(String(512), nullable=False)
+    storage_key = Column(String(512), nullable=True)
+    thumb_key = Column(String(512), nullable=True)
     size_kb = Column(Integer, default=0)
     file_hash = Column(String(64))
+    status = Column(String(16), nullable=False, default="active")
+    uploaded_by = Column(BigInteger, nullable=True)
     is_active = Column(Boolean, default=True)
     created_at = Column(TIMESTAMP, default=datetime.utcnow)
     updated_at = Column(TIMESTAMP, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -187,10 +199,13 @@ def get_session():
 
 
 def init_db():
-    """初始化数据库（创建所有表）和文件夹结构"""
+    """非生产环境自动建表，保留空表的初始声优数据填充。"""
     try:
-        Base.metadata.create_all(bind=engine)
-        logger.info("数据库表初始化完成")
+        if settings.app_env == "production":
+            logger.info("生产环境由 database/migrations/*.sql 管理声优表结构，跳过自动建表")
+        else:
+            Base.metadata.create_all(bind=engine)
+            logger.info("数据库表初始化完成")
 
         # 初始化声优数据（如果表为空）
         session = get_session()

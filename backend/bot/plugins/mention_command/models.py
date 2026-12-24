@@ -5,6 +5,7 @@
 from datetime import datetime, date
 from sqlalchemy import (
     create_engine,
+    event,
     Column,
     Integer,
     BigInteger,
@@ -28,6 +29,13 @@ engine = create_engine(
         "init_command": "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
     },
 )
+
+
+@event.listens_for(engine, "connect")
+def _set_utc_time_zone(dbapi_connection, _connection_record):
+    # 与 admin-api 对齐使用 UTC 会话时区，避免 datetime.utcnow() 写入 TIMESTAMP 时偏移 8 小时。
+    with dbapi_connection.cursor() as cursor:
+        cursor.execute("SET time_zone = '+00:00'")
 
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
@@ -63,6 +71,10 @@ def get_session():
 
 def init_db():
     """初始化数据库（创建签到表）"""
+    if settings.app_env == "production":
+        logger.info("生产环境由 database/migrations/*.sql 管理签到表结构，跳过自动建表")
+        return
+
     try:
         Base.metadata.create_all(bind=engine)
         logger.info("签到表初始化完成")

@@ -4,46 +4,69 @@ on:
   pull_request:
     branches:
       - main
+      - refactor/v2
   push:
     branches:
       - main
+      - refactor/v2
   workflow_dispatch:
+    inputs:
+      deploy_services:
+        description: 'Manual deploy services (space-separated: frontend admin nonebot; empty = auto)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
   group: qqbot-${{ github.workflow }}-${{ github.ref }}
-  # 新提交入队时立即取消仍在跑的旧构建：产物由 commit 决定可复现，旧流水线跑完没有意义
-  # （deploy.sh 自带回滚与失败重试，被取消的部署不会留下半更新状态）
   cancel-in-progress: true
 
-env:
-  TCR_REGISTRY: crpi-ioxf08nbxutvou03.cn-guangzhou.personal.cr.aliyuncs.com
-  TCR_NAMESPACE: ${{ vars.TCR_NAMESPACE }}
-  TCR_REPOSITORY: ${{ vars.TCR_REPOSITORY || 'seiyuu-bot' }}
-  IMAGE_TAG: sha-${{ github.sha }}
-
 jobs:
-  test:
-    name: Test and validate
+  changes:
+    name: Detect changed services
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      admin: ${{ steps.filter.outputs.admin }}
+      backend: ${{ steps.filter.outputs.backend }}
+      infra: ${{ steps.filter.outputs.infra }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Filter paths
+        id: filter
+        uses: dorny/paths-filter@v3
         with:
-          python-version: '3.12'
+          filters: |
+            frontend:
+              - 'frontend/**'
+            admin:
+              - 'admin-api/**'
+            backend:
+              - 'backend/**'
+              - 'tests/**'
+              - 'requirements*.txt'
+              - 'Dockerfile'
+            infra:
+              - 'docker-compose*.yml'
+              - '.env*.example'
+              - '.github/workflows/ci-cd.yml'
+              - 'deploy.sh'
 
-      - name: Install backend test dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
-
-      - name: Run backend tests
-        run: python -m pytest -q
+  test-frontend:
+    name: Frontend test & build
+    needs: changes
+    if: >-
+      needs.changes.outputs.frontend == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -57,19 +80,86 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Build frontend
+      - name: Install, test, and build
         working-directory: frontend
+        env:
+          VITE_USE_MOCK: 'false'
         run: |
           pnpm install --frozen-lockfile
+          pnpm test
           pnpm build
 
+      - name: Upload frontend dist
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 3
+
+  test-admin:
+    name: Admin API test & build
+    needs: changes
+    if: >-
+      needs.changes.outputs.admin == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: admin-api/go.mod
+          cache-dependency-path: admin-api/go.sum
+
+      - name: Test and build Linux binary
+        working-directory: admin-api
+        run: |
+          go test ./...
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/server ./cmd/server
+
+      - name: Upload admin binary
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-binary
+          path: admin-api/dist/server
+          retention-days: 3
+
+  test-backend:
+    name: Backend test & compose check
+    needs: changes
+    if: >-
+      needs.changes.outputs.backend == 'true' ||
+      needs.changes.outputs.infra == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install backend test dependencies
+        if: needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch'
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Run backend tests
+        if: needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch'
+        run: python -m pytest -q
+
       - name: Validate Test Compose configuration
-        run: >-
-          docker compose
-          --env-file .env.test.example
-          -f docker-compose.yml
-          -f docker-compose.test.yml
-          config --quiet
+        run: docker compose --env-file .env.test.example -f docker-compose.yml -f docker-compose.test.yml config --quiet
 
       - name: Validate Prod Compose configuration
         env:
@@ -78,119 +168,106 @@ jobs:
           APP_ENV: production
           MYSQL_IMAGE: mysql:8.0
           NAPCAT_IMAGE: mlikiowa/napcat-docker:ci-validation
+          ADMIN_IMAGE: ci/qqbot-admin:validation
           NONEBOT_IMAGE: ci/qqbot-nonebot:validation
           FRONTEND_IMAGE: ci/qqbot-frontend:validation
           DB_ROOT_PASSWORD: ci-root-password
           DB_NAME: qqbot
           DB_USER: qqbot
           DB_PASSWORD: ci-production-password
+          JWT_SECRET: ci-jwt-secret-must-be-at-least-32-bytes
           ONEBOT_ACCESS_TOKEN: ci-production-token
           BOT_QQ: '10000000'
-        run: >-
-          docker compose
-          -f docker-compose.yml
-          -f docker-compose.prod.yml
-          config --quiet
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
 
-      - name: Run backend tests in Test Compose
-        shell: bash
-        run: |
-          set +e
-          docker compose \
-            --env-file .env.test.example \
-            -f docker-compose.yml \
-            -f docker-compose.test.yml \
-            up --build --abort-on-container-exit --exit-code-from test test
-          test_exit_code=$?
-          set -e
+      - name: Package backend bot source
+        if: >-
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch')
+        run: tar -czf bot-src.tar.gz -C backend bot
 
-          docker compose \
-            --env-file .env.test.example \
-            -f docker-compose.yml \
-            -f docker-compose.test.yml \
-            down -v --remove-orphans
-
-          exit "$test_exit_code"
-
-  publish:
-    name: Build and push images
-    needs: test
-    if: >-
-      needs.test.result == 'success' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-
-    env:
-      NONEBOT_IMAGE: crpi-ioxf08nbxutvou03.cn-guangzhou.personal.cr.aliyuncs.com/${{ vars.TCR_NAMESPACE }}/${{ vars.TCR_REPOSITORY || 'seiyuu-bot' }}-nonebot
-      FRONTEND_IMAGE: crpi-ioxf08nbxutvou03.cn-guangzhou.personal.cr.aliyuncs.com/${{ vars.TCR_NAMESPACE }}/${{ vars.TCR_REPOSITORY || 'seiyuu-bot' }}-frontend
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Validate TCR configuration
-        shell: bash
-        run: |
-          if [[ -z "$TCR_NAMESPACE" ]]; then
-            echo 'Repository variable TCR_NAMESPACE is required.' >&2
-            exit 1
-          fi
-          if [[ -z "$TCR_REPOSITORY" ]]; then
-            echo 'Repository variable TCR_REPOSITORY is required.' >&2
-            exit 1
-          fi
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Tencent Cloud TCR
-        uses: docker/login-action@v3
+      - name: Upload backend bot source
+        if: >-
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
         with:
-          registry: ${{ env.TCR_REGISTRY }}
-          username: ${{ secrets.TCR_USERNAME }}
-          password: ${{ secrets.TCR_PASSWORD }}
-
-      - name: Build and push NoneBot image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./Dockerfile
-          target: runtime
-          push: true
-          provenance: false
-          tags: ${{ env.NONEBOT_IMAGE }}:${{ env.IMAGE_TAG }}
-
-      - name: Build and push frontend image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./frontend
-          file: ./frontend/Dockerfile
-          target: runtime
-          push: true
-          provenance: false
-          tags: ${{ env.FRONTEND_IMAGE }}:${{ env.IMAGE_TAG }}
+          name: bot-src
+          path: bot-src.tar.gz
+          retention-days: 3
 
   deploy:
-    name: Deploy production
-    needs: publish
+    name: Deploy changed services
+    needs: [changes, test-frontend, test-admin, test-backend]
     if: >-
-      needs.publish.result == 'success' &&
+      !cancelled() &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+       github.event_name == 'workflow_dispatch') &&
+      (needs.test-frontend.result == 'success' || needs.test-frontend.result == 'skipped') &&
+      (needs.test-admin.result == 'success' || needs.test-admin.result == 'skipped') &&
+      (needs.test-backend.result == 'success' || needs.test-backend.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     environment:
       name: production
 
     env:
       DEPLOY_USER: ${{ vars.DEPLOY_USER }}
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/qqbot' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/home/ubuntu/data/qqbot' }}
       DEPLOY_SSH_PORT: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+      IMAGE_TAG: sha-${{ github.sha }}
 
     steps:
+      - name: Resolve target services
+        id: targets
+        shell: bash
+        env:
+          MANUAL: ${{ inputs.deploy_services || '' }}
+          FE: ${{ needs.changes.outputs.frontend }}
+          AD: ${{ needs.changes.outputs.admin }}
+          BE: ${{ needs.changes.outputs.backend }}
+        run: |
+          if [[ -n "$MANUAL" ]]; then
+            SERVICES="$MANUAL"
+          else
+            SERVICES=""
+            [[ "$FE" == "true" ]] && SERVICES="$SERVICES frontend"
+            [[ "$AD" == "true" ]] && SERVICES="$SERVICES admin"
+            [[ "$BE" == "true" ]] && SERVICES="$SERVICES nonebot"
+            SERVICES="$(echo "$SERVICES" | xargs)"
+          fi
+          echo "services=$SERVICES" >> "$GITHUB_OUTPUT"
+          echo "Target services: ${SERVICES:-<none>}"
+
+      - name: Checkout deploy script
+        if: steps.targets.outputs.services != ''
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy.sh
+
+      - name: Download frontend dist
+        if: contains(steps.targets.outputs.services, 'frontend')
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: .stage/frontend-dist
+
+      - name: Download admin binary
+        if: contains(steps.targets.outputs.services, 'admin')
+        uses: actions/download-artifact@v4
+        with:
+          name: admin-binary
+          path: .stage/admin-bin
+
+      - name: Download backend bot source
+        if: contains(steps.targets.outputs.services, 'nonebot')
+        uses: actions/download-artifact@v4
+        with:
+          name: bot-src
+          path: .stage
+
       - name: Validate deployment configuration
+        if: steps.targets.outputs.services != ''
         shell: bash
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -205,11 +282,13 @@ jobs:
           done
 
       - name: Load deployment SSH key
+        if: steps.targets.outputs.services != ''
         uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
 
       - name: Configure SSH host verification
+        if: steps.targets.outputs.services != ''
         env:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
@@ -217,12 +296,15 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-      - name: Deploy selected image tag
+      - name: Upload artifacts and deploy
+        if: steps.targets.outputs.services != ''
+        shell: bash
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-        run: >-
-          ssh
-          -p "$DEPLOY_SSH_PORT"
-          -o BatchMode=yes
-          "$DEPLOY_USER@$DEPLOY_HOST"
-          "bash '$DEPLOY_PATH/deploy.sh' '$IMAGE_TAG'"
+          SERVICES: ${{ steps.targets.outputs.services }}
+        run: |
+          STAGE_REMOTE="$DEPLOY_PATH/.deploy/$IMAGE_TAG"
+          ssh -p "$DEPLOY_SSH_PORT" -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$STAGE_REMOTE'"
+          scp -P "$DEPLOY_SSH_PORT" -o BatchMode=yes deploy.sh "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/deploy.sh"
+          scp -P "$DEPLOY_SSH_PORT" -o BatchMode=yes -r .stage/. "$DEPLOY_USER@$DEPLOY_HOST:$STAGE_REMOTE/"
+          ssh -p "$DEPLOY_SSH_PORT" -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" "chmod +x '$DEPLOY_PATH/deploy.sh' && bash '$DEPLOY_PATH/deploy.sh' '$IMAGE_TAG' $SERVICES"

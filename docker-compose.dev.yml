@@ -27,7 +27,7 @@ services:
       target: dev
     environment:
       VITE_USE_MOCK: ${VITE_USE_MOCK:-false}
-      VITE_BACKEND_TARGET: http://nonebot:8080
+      VITE_BACKEND_TARGET: http://admin:8000
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
     volumes:

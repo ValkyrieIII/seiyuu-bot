@@ -19,12 +19,18 @@ from bot.config import settings
 # 需重启机器人进程或调用 invalidate_known_names() 所在进程。
 # ---------------------------------------------------------------------------
 _known_names_cache: Optional[frozenset] = None
+_known_names_loaded_at: float = 0.0
+_KNOWN_NAMES_TTL_SECONDS: float = 60.0
 
 
 def get_known_names() -> frozenset:
-    """获取可命中的别名词表（首次调用时全量加载，此后常驻内存）"""
-    global _known_names_cache
-    if _known_names_cache is None:
+    """获取可命中的别名词表（带 TTL 自动刷新，避免跨进程写库后永久陈旧）"""
+    global _known_names_cache, _known_names_loaded_at
+    now = time.monotonic()
+    if (
+        _known_names_cache is None
+        or (now - _known_names_loaded_at) >= _KNOWN_NAMES_TTL_SECONDS
+    ):
         session = get_session()
         try:
             names = {
@@ -43,13 +49,15 @@ def get_known_names() -> frozenset:
             session.close()
         logger.info(f"已加载别名词表缓存，共 {len(names)} 条")
         _known_names_cache = frozenset(names)
+        _known_names_loaded_at = now
     return _known_names_cache
 
 
 def invalidate_known_names() -> None:
     """置空词表缓存，下一条消息触发时自动全量重建"""
-    global _known_names_cache
+    global _known_names_cache, _known_names_loaded_at
     _known_names_cache = None
+    _known_names_loaded_at = 0.0
 
 
 class VoiceActorService:
@@ -109,7 +117,9 @@ class ImageService:
                 session.query(func.count(Image.id))
                 .filter(
                     and_(
-                        Image.voice_actor_id == voice_actor_id, Image.is_active == True
+                        Image.voice_actor_id == voice_actor_id,
+                        Image.is_active == True,
+                        Image.status == "active",
                     )
                 )
                 .scalar()
@@ -126,7 +136,9 @@ class ImageService:
                 session.query(Image)
                 .filter(
                     and_(
-                        Image.voice_actor_id == voice_actor_id, Image.is_active == True
+                        Image.voice_actor_id == voice_actor_id,
+                        Image.is_active == True,
+                        Image.status == "active",
                     )
                 )
                 .offset(offset)
@@ -155,7 +167,9 @@ class ImageService:
                 session.query(Image)
                 .filter(
                     and_(
-                        Image.voice_actor_id == voice_actor_id, Image.is_active == True
+                        Image.voice_actor_id == voice_actor_id,
+                        Image.is_active == True,
+                        Image.status == "active",
                     )
                 )
                 .limit(limit)

@@ -1,0 +1,16 @@
+# 可选覆盖文件：启用路线 B 的直传产物挂载，使 deploy.sh 生效（无需 rebuild 镜像）。
+# 用法（首次准备完 ./live/ 目录后执行一次）：
+#   docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.live.yml up -d --no-deps frontend admin nonebot
+services:
+  frontend:
+    volumes:
+      - ./live/frontend-dist:/srv:ro
+
+  admin:
+    entrypoint: ["/opt/admin/server"]
+    volumes:
+      - ./live/admin-bin:/opt/admin:ro
+
+  nonebot:
+    volumes:
+      - ./live/bot:/app/bot:ro
