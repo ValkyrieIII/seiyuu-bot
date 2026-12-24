@@ -4,6 +4,7 @@ import (
 	"errors"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"log"
 	"net/http"
 	"seiyuu/admin-api/internal/auth"
 	"seiyuu/admin-api/internal/config"
@@ -17,13 +18,21 @@ type api struct {
 	db       *gorm.DB
 	objects  storage.ObjectStorage
 	base     string
+	botURL   string
 	sessions auth.Sessions
 }
 
 func New(db *gorm.DB, o storage.ObjectStorage, cfg config.Config) *gin.Engine {
-	a := api{db, o, cfg.PublicURL, auth.Sessions{DB: db, Secret: []byte(cfg.Secret), TTL: cfg.TTL, Secure: cfg.Secure}}
+	a := api{db, o, cfg.PublicURL, cfg.BotInternalURL, auth.Sessions{DB: db, Secret: []byte(cfg.Secret), TTL: cfg.TTL, Secure: cfg.Secure}}
 	r := gin.New()
-	_ = r.SetTrustedProxies(nil)
+	if len(cfg.TrustedProxies) > 0 {
+		if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+			log.Printf("invalid trusted proxies %v: %v", cfg.TrustedProxies, err)
+			_ = r.SetTrustedProxies(nil)
+		}
+	} else {
+		_ = r.SetTrustedProxies(nil)
+	}
 	r.Use(gin.CustomRecovery(func(c *gin.Context, _ any) { fail(c, 500, "internal error") }), func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 		c.Header("Cache-Control", "no-store")
@@ -91,17 +100,34 @@ func param(c *gin.Context, key string) int64 {
 	}
 	return id
 }
-func (a api) patch(c *gin.Context, m any, changes map[string]any) {
+func (a api) notifyBotCacheInvalidate() {
+	if a.botURL == "" {
+		return
+	}
+	target := a.botURL + "/internal/cache/invalidate"
+	go func() {
+		client := &http.Client{Timeout: time.Second}
+		resp, err := client.Post(target, "application/json", nil)
+		if err != nil {
+			log.Printf("notify bot cache invalidate failed: %v", err)
+			return
+		}
+		_ = resp.Body.Close()
+	}()
+}
+func (a api) patch(c *gin.Context, m any, changes map[string]any) bool {
 	id := param(c, "id")
 	if id == 0 {
-		return
+		return false
 	}
 	if len(changes) == 0 {
 		fail(c, 400, "empty update")
-		return
+		return false
 	}
 	db := a.query(c)
 	if check(c, db.First(m, id).Error) && check(c, db.Model(m).Updates(changes).Error) {
 		ok(c, m)
+		return true
 	}
+	return false
 }

@@ -291,3 +291,54 @@ func TestImageActorUnion(t *testing.T) {
 	}
 	s.call("admin", "GET", "/images?voice_actor_id=1&voice_actor_id=0", nil, 400)
 }
+
+func TestLoginRateLimitTrustedProxies(t *testing.T) {
+	s := setup(t)
+	postLogin := func(handler http.Handler, remoteAddr, xff string) int {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/admin/api/auth/login", bytes.NewReader([]byte(`{}`)))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = remoteAddr
+		if xff != "" {
+			req.Header.Set("X-Forwarded-For", xff)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	// Default setup has no trusted proxies: X-Forwarded-For is ignored.
+	untrusted := New(s.db, s.o, config.Config{Username: "admin", TTL: time.Hour, Secret: rand.Text() + rand.Text(), PublicURL: "https://cdn.invalid"})
+	for range 5 {
+		if code := postLogin(untrusted, "172.18.0.10:1234", "203.0.113.1"); code != 400 {
+			t.Fatalf("got %d want 400", code)
+		}
+	}
+	if code := postLogin(untrusted, "172.18.0.10:1234", "203.0.113.2"); code != 429 {
+		t.Fatalf("expected untrusted XFF to be ignored, got %d want 429", code)
+	}
+
+	// Trusted proxy setup: different real client IPs get separate buckets.
+	trusted := New(s.db, s.o, config.Config{Username: "admin", TTL: time.Hour, Secret: rand.Text() + rand.Text(), PublicURL: "https://cdn.invalid", TrustedProxies: []string{"172.18.0.10/32"}})
+	for range 5 {
+		if code := postLogin(trusted, "172.18.0.10:1234", "203.0.113.1"); code != 400 {
+			t.Fatalf("got %d want 400", code)
+		}
+	}
+	if code := postLogin(trusted, "172.18.0.10:1234", "203.0.113.1"); code != 429 {
+		t.Fatalf("expected client A to be rate limited, got %d want 429", code)
+	}
+	if code := postLogin(trusted, "172.18.0.10:1234", "203.0.113.2"); code != 400 {
+		t.Fatalf("expected client B to have a separate bucket, got %d want 400", code)
+	}
+
+	// Requests from an untrusted remote IP cannot spoof X-Forwarded-For.
+	for range 5 {
+		if code := postLogin(trusted, "198.51.100.5:1234", "203.0.113.10"); code != 400 {
+			t.Fatalf("got %d want 400", code)
+		}
+	}
+	if code := postLogin(trusted, "198.51.100.5:1234", "203.0.113.11"); code != 429 {
+		t.Fatalf("expected spoofed XFF from untrusted IP to be ignored, got %d want 429", code)
+	}
+}

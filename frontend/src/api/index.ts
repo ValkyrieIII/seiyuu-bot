@@ -151,13 +151,39 @@ export const api = {
       content_type: blob.type,
       ...(thumb ? { thumb_size_bytes: thumb.size, with_thumb: true } : {}),
     })
+    const hasThumb = Boolean(thumb && signed.thumb_upload_url && signed.thumb_key)
     progress(40, 'original')
-    await putImage(signed.upload_url, signed.headers, blob, signal)
     let thumb_key: string | undefined
-    if (thumb && signed.thumb_upload_url && signed.thumb_key) {
-      progress(65, 'thumbnail')
-      await putImage(signed.thumb_upload_url, signed.thumb_headers, thumb, signal)
+    if (hasThumb && thumb && signed.thumb_upload_url && signed.thumb_key) {
       thumb_key = signed.thumb_key
+      let done = 0
+      let failed = false
+      const runPut = (
+        stage: 'original' | 'thumbnail',
+        url: string,
+        headers: HeadersInit | undefined,
+        body: Blob,
+      ) =>
+        putImage(url, headers, body, signal).then(
+          () => {
+            if (!failed && ++done === 1) {
+              progress(65, stage === 'original' ? 'thumbnail' : 'original')
+            }
+          },
+          (err) => {
+            if (!failed) {
+              failed = true
+              progress(stage === 'original' ? 40 : 65, stage)
+            }
+            throw err
+          },
+        )
+      await Promise.all([
+        runPut('original', signed.upload_url, signed.headers, blob),
+        runPut('thumbnail', signed.thumb_upload_url, signed.thumb_headers, thumb),
+      ])
+    } else {
+      await putImage(signed.upload_url, signed.headers, blob, signal)
     }
     progress(85, 'confirm')
     signal.throwIfAborted()

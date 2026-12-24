@@ -28,6 +28,7 @@ func (a api) createActor(c *gin.Context) {
 		return
 	}
 	if check(c, a.query(c).Create(&v).Error) {
+		a.notifyBotCacheInvalidate()
 		ok(c, v)
 	}
 }
@@ -46,7 +47,9 @@ func (a api) patchActor(c *gin.Context) {
 	if in.Active != nil {
 		m["is_active"] = *in.Active
 	}
-	a.patch(c, &model.VoiceActor{}, m)
+	if a.patch(c, &model.VoiceActor{}, m) {
+		a.notifyBotCacheInvalidate()
+	}
 }
 func (a api) aliases(c *gin.Context) {
 	var v []struct {
@@ -87,6 +90,7 @@ func (a api) createAlias(c *gin.Context) {
 		})
 	})
 	if check(c, err) {
+		a.notifyBotCacheInvalidate()
 		ok(c, v)
 	}
 }
@@ -138,5 +142,6 @@ func (a api) deleteAlias(c *gin.Context) {
 		check(c, gorm.ErrRecordNotFound)
 		return
 	}
+	a.notifyBotCacheInvalidate()
 	ok(c, true)
 }

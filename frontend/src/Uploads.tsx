@@ -42,6 +42,7 @@ export const UploadContext = createContext<UploadContextValue>({
 })
 
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const UPLOAD_CONCURRENCY = 5
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -72,56 +73,82 @@ export function Uploads({ children }: { children: ReactNode }) {
     nonce: 0,
   })
   const sequence = useRef(0),
-    queue = useRef(Promise.resolve()),
+    queue = useRef<Array<() => Promise<void>>>([]),
+    active = useRef(0),
+    decodeQueue = useRef(Promise.resolve()),
     controller = useRef(new AbortController()),
     pending = useRef(0),
     succeeded = useRef(0)
 
   useEffect(() => () => controller.current.abort(), [])
 
-  const enqueue = useCallback((actor: number, files: File[]) => {
-    if (!files.length) return
-    const signal = controller.current.signal
-    pending.current += files.length
-    setCollapsed(false)
-    // 串行解码，避免批量上传时同时分配多张大图的画布。
-    for (const file of files) {
-      const id = ++sequence.current
-      set((all) => [...all, { id, name: file.name, percent: 0 }])
-      let stage: UploadStage = 'process'
-      function update(percent: number, next: UploadStage) {
-        stage = next
-        set((all) =>
-          all.map((j) => (j.id === id ? { ...j, percent, stage: next } : j)),
-        )
-      }
-      queue.current = queue.current.then(async () => {
-        if (signal.aborted) {
-          pending.current = Math.max(0, pending.current - 1)
-          return
-        }
-        try {
-          update(10, 'process')
-          const { blob, hash, thumb } = await processImage(file)
-          await api.upload(actor, blob, hash, update, signal, thumb)
-          update(100, 'confirm')
-          succeeded.current++
-        } catch (e) {
-          if (signal.aborted || (e instanceof Error && e.name === 'AbortError'))
-            return
-          const issue = uploadIssue(stage, e)
-          set((all) => all.map((j) => (j.id === id ? { ...j, issue } : j)))
-        } finally {
-          pending.current = Math.max(0, pending.current - 1)
-          if (pending.current === 0 && succeeded.current > 0) {
-            succeeded.current = 0
-            for (const key of ['images', 'actors', 'overview'])
-              void client.invalidateQueries({ queryKey: [key] })
-          }
-        }
+  const pump = useCallback(() => {
+    while (active.current < UPLOAD_CONCURRENCY && queue.current.length > 0) {
+      const task = queue.current.shift()!
+      active.current++
+      void task().finally(() => {
+        active.current--
+        pump()
       })
     }
   }, [])
+
+  const decodeSerial = useCallback((file: File, signal: AbortSignal) => {
+    const next = decodeQueue.current.then(() => {
+      signal.throwIfAborted()
+      return processImage(file)
+    })
+    decodeQueue.current = next.then(
+      () => undefined,
+      () => undefined,
+    )
+    return next
+  }, [])
+
+  const enqueue = useCallback(
+    (actor: number, files: File[]) => {
+      if (!files.length) return
+      const signal = controller.current.signal
+      pending.current += files.length
+      setCollapsed(false)
+      // 最多 5 张并发上传；Canvas 解码仍保持串行，避免同时分配多张大图画布。
+      for (const file of files) {
+        const id = ++sequence.current
+        set((all) => [...all, { id, name: file.name, percent: 0 }])
+        let stage: UploadStage = 'process'
+        function update(percent: number, next: UploadStage) {
+          stage = next
+          set((all) =>
+            all.map((j) => (j.id === id ? { ...j, percent, stage: next } : j)),
+          )
+        }
+        queue.current.push(async () => {
+          try {
+            if (signal.aborted) return
+            update(10, 'process')
+            const { blob, hash, thumb } = await decodeSerial(file, signal)
+            await api.upload(actor, blob, hash, update, signal, thumb)
+            update(100, 'confirm')
+            succeeded.current++
+          } catch (e) {
+            if (signal.aborted || (e instanceof Error && e.name === 'AbortError'))
+              return
+            const issue = uploadIssue(stage, e)
+            set((all) => all.map((j) => (j.id === id ? { ...j, issue } : j)))
+          } finally {
+            pending.current = Math.max(0, pending.current - 1)
+            if (pending.current === 0 && succeeded.current > 0) {
+              succeeded.current = 0
+              for (const key of ['images', 'actors', 'overview'])
+                void client.invalidateQueries({ queryKey: [key] })
+            }
+          }
+        })
+      }
+      pump()
+    },
+    [decodeSerial, pump],
+  )
 
   const openUpload = useCallback((actorId?: number, initialFiles?: File[]) => {
     setModal((prev) => ({
